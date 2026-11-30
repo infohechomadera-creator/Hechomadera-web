@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listOrders, type StoredOrder } from "@/lib/pagos/ordenes";
+import { ETIQUETA_ORDEN, listOrders, type StoredOrder } from "@/lib/pagos/ordenes";
 import { clienteUsuario } from "@/lib/supabase/servidor";
 
 export const metadata: Metadata = {
@@ -76,7 +76,7 @@ function KPICard({ label, value, sub, highlight }: KPICardProps) {
 export default async function AdminOrdersPage({ searchParams }: Props) {
   const { status, limit, from, to } = await searchParams;
   const parsedLimit = Math.max(1, Math.min(200, Number(limit) || 50));
-  const all = await listOrders(await clienteUsuario(), parsedLimit);
+  const all = await listOrders(await clienteUsuario(), parsedLimit, { soloTienda: true });
 
   // Aplicar filtro de fechas
   const dateFiltered = filterByDate(all, from, to);
@@ -149,11 +149,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
             className="mt-1 block w-full border border-neutral-300 bg-paper px-2 py-2 text-sm text-ink"
           >
             <option value="">Todos</option>
-            <option value="created">created</option>
-            <option value="pending">pending</option>
-            <option value="approved">approved</option>
-            <option value="rejected">rejected</option>
-            <option value="unknown">unknown</option>
+            <option value="created">{ETIQUETA_ORDEN.created}</option>
+            <option value="pending">{ETIQUETA_ORDEN.pending}</option>
+            <option value="approved">{ETIQUETA_ORDEN.approved}</option>
+            <option value="rejected">{ETIQUETA_ORDEN.rejected}</option>
+            <option value="unknown">{ETIQUETA_ORDEN.unknown}</option>
           </select>
         </label>
 
@@ -248,11 +248,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                       ? "bg-amber-50 text-amber-700"
                       : "bg-neutral-100 text-ink-muted"
                   }`}>
-                    {o.status}
+                    {ETIQUETA_ORDEN[o.status] ?? o.status}
                   </span>
                 </td>
                 <td className="px-3 py-2 font-medium">{formatCOP(o.total_cop)}</td>
-                <td className="px-3 py-2 text-ink-muted">{o.payment.status ?? "—"}</td>
+                <td className="px-3 py-2 text-ink-muted">{o.payment.normalized_status ? (ETIQUETA_ORDEN[o.payment.normalized_status] ?? o.payment.normalized_status) : "—"}</td>
                 <td className="px-3 py-2 text-ink-muted">
                   {new Date(o.created_at).toLocaleDateString("es-CO")}
                 </td>

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ProjectEstimator } from "@/components/business/ProjectEstimator";
 import { StyleQuiz } from "@/components/business/StyleQuiz";
 import { PdfDownloadButton } from "@/components/business/PdfDownloadButton";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -223,17 +222,19 @@ export default function ProyectosPage() {
         </div>
       </div>
 
-      {/* ── Project Estimator ────────────────────────────────── */}
+      {/* ── Cuánto cuesta: el rango sale del configurador, con la tabla oficial de precios (W8) ── */}
       <div data-track-section="proyectos-estimador" className="mt-16 border-t border-neutral-200 pt-12">
-        <div className="max-w-2xl">
-          <CollapsibleSection
-            title="¿Cuánto puede costar tu proyecto?"
-            description="Estimador orientativo en 3 pasos — espacio, tamaño y acabado."
+        <div className="max-w-2xl border border-neutral-200 bg-white p-6">
+          <h2 className="font-display text-xl font-semibold text-ink">¿Cuánto puede costar tu cocina?</h2>
+          <p className="mt-2 text-sm text-ink-muted">
+            En el configurador eliges forma, diseño, colores y medidas, y ves al momento el rango de precio para tu ciudad.
+          </p>
+          <Link
+            href="/cocinas/configurar"
+            className="mt-4 inline-flex items-center justify-center border border-ink bg-ink px-5 py-3 text-sm font-medium text-paper hover:bg-neutral-800"
           >
-            <div className="p-6">
-              <ProjectEstimator />
-            </div>
-          </CollapsibleSection>
+            Ver mi rango de precio
+          </Link>
         </div>
       </div>
 

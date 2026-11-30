@@ -175,10 +175,22 @@ export async function getOrder(orderId: string): Promise<StoredOrder | null> {
   }
 }
 
+/** Etiquetas en español del estado de una orden para el panel. */
+export const ETIQUETA_ORDEN: Record<OrderStatus, string> = {
+  created: "Sin pagar",
+  pending: "Pendiente",
+  approved: "Aprobada",
+  rejected: "Rechazada o devuelta",
+  unknown: "Para revisar",
+};
+
 /** Lista para el panel. Se pasa el cliente con sesión para que decida RLS (gerencia ve todo). */
-export async function listOrders(supabase: SupabaseClient, limit = 50): Promise<StoredOrder[]> {
+export async function listOrders(supabase: SupabaseClient, limit = 50, { soloTienda = false } = {}): Promise<StoredOrder[]> {
   const n = Math.max(1, Math.min(500, Number(limit) || 50));
-  const { data, error } = await supabase.from("ordenes").select(COLUMNAS).order("creado_at", { ascending: false }).limit(n);
+  let q = supabase.from("ordenes").select(COLUMNAS);
+  // La pantalla "Órdenes de tienda" no mezcla los cobros de los leads (diseño, anticipo, saldo): esos están en cada ficha.
+  if (soloTienda) q = q.eq("tipo", "tienda");
+  const { data, error } = await q.order("creado_at", { ascending: false }).limit(n);
   if (error || !data) return [];
   return (data as FilaOrden[]).map(aStoredOrder);
 }

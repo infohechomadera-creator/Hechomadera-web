@@ -86,7 +86,7 @@ export default async function AdminLeadsPage({
               clave: "estado",
               etiqueta: "Estado",
               todos: "Todos los estados",
-              opciones: [...ESTADOS_A_MANO, "diseno_pagado" as const].map((e) => ({ valor: e, texto: ETIQUETA_ESTADO[e] })),
+              opciones: Object.entries(ETIQUETA_ESTADO).map(([valor, texto]) => ({ valor, texto })),
             },
             {
               clave: "filtro",
