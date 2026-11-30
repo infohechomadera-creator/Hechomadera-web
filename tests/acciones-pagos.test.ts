@@ -14,12 +14,15 @@ const e = vi.hoisted(() => ({
   fotosLlamadas: 0,
   cobro: { ok: true, tipo: "anticipo", monto: 6_700_000 } as Record<string, unknown>,
   esPrueba: false,
+  correos: 0,
+  correoOk: true,
+  actividades: [] as unknown[],
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/sesion", () => ({ rolActual: async () => e.rol }));
 vi.mock("@/lib/precios/fechas", () => ({ hoyEnColombia: () => "2026-11-19" }));
-vi.mock("@/lib/email-notifications", () => ({ avisarPagoLead: async () => undefined }));
+vi.mock("@/lib/email-notifications", () => ({ avisarPagoLead: async () => undefined, avisarClienteOperflow: async () => (e.correos++, e.correoOk) }));
 vi.mock("@/lib/pagos/preferencia", () => ({ vencerCobrosAbiertos: async () => undefined }));
 vi.mock("@/lib/borrado", () => ({ borrarFotosDelCliente: async () => (e.fotosLlamadas++, e.fotosOk) }));
 vi.mock("@/lib/integracion/salida", () => ({ enviarPendientes: async () => ({ enviados: 0, pendientes: 0, fallidos: 0, conectado: false }) }));
@@ -39,10 +42,11 @@ vi.mock("@/lib/supabase/servidor", () => ({
   }),
   clienteSistema: () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => (e.rpc.push({ fn, args }), { data: e.respuesta, error: null }),
+    from: () => ({ insert: async (f: unknown) => (e.actividades.push(f), { error: null }) }),
   }),
 }));
 
-import { borrarCliente, marcarPagoManual, noAprobo, ponerValorFinal, reenviarOperflow, resolverPago } from "@/app/admin/leads/acciones";
+import { borrarCliente, enviarAvisoCliente, marcarPagoManual, noAprobo, ponerValorFinal, reenviarOperflow, resolverPago } from "@/app/admin/leads/acciones";
 
 beforeEach(() => {
   e.rol = "gerencia";
@@ -54,6 +58,9 @@ beforeEach(() => {
   e.fotosLlamadas = 0;
   e.cobro = { ok: true, tipo: "anticipo", monto: 6_700_000 };
   e.esPrueba = false;
+  e.correos = 0;
+  e.correoOk = true;
+  e.actividades.length = 0;
   vi.stubEnv("COBROS_LEADS_ACTIVOS", "true");
   vi.stubEnv("VERCEL_ENV", "production");
 });
@@ -62,7 +69,7 @@ describe("pago a mano y valor final: solo gerencia", () => {
   it("un asesor no registra pagos, no pone valor final, no borra clientes ni reenvía", async () => {
     e.rol = "asesor";
     expect(await marcarPagoManual(LEAD, "transferencia", 6_700_000)).toMatchObject({ ok: false });
-    expect(await ponerValorFinal(LEAD, 20_000_000, false)).toMatchObject({ ok: false });
+    expect(await ponerValorFinal(LEAD, 20_000_000, false, "acordado")).toMatchObject({ ok: false });
     expect(await borrarCliente(LEAD, "BORRAR")).toMatchObject({ ok: false });
     expect(await reenviarOperflow(LEAD)).toMatchObject({ ok: false });
     expect(e.rpc).toHaveLength(0);
@@ -87,46 +94,62 @@ describe("pago a mano y valor final: solo gerencia", () => {
   });
 
   it("valor final: solo números enteros razonables", async () => {
-    for (const v of [0, 99_999, 1.5, Number.NaN]) expect(await ponerValorFinal(LEAD, v, false)).toMatchObject({ ok: false });
+    for (const v of [0, 99_999, 1.5, Number.NaN]) expect(await ponerValorFinal(LEAD, v, false, "acordado")).toMatchObject({ ok: false });
     expect(e.rpc).toHaveLength(0);
-    expect(await ponerValorFinal(LEAD, 18_500_000, true)).toEqual({ ok: true });
-    expect(e.rpc[0]).toMatchObject({ fn: "poner_valor_final", args: { p_valor: 18_500_000, p_medido: true, p_autor: UID } });
+    expect(await ponerValorFinal(LEAD, 18_500_000, true, "  medidas finales  ")).toEqual({ ok: true });
+    expect(e.rpc[0]).toMatchObject({ fn: "poner_valor_final", args: { p_valor: 18_500_000, p_medido: true, p_autor: UID, p_motivo: "medidas finales" } });
   });
 
   it("si la base dice que no aplica, se muestra un mensaje simple", async () => {
     e.respuesta = { ok: false, motivo: "estado" };
-    expect(await ponerValorFinal(LEAD, 18_500_000, false)).toEqual({ ok: false, error: "Ese cambio no aplica al estado actual del lead." });
+    expect(await ponerValorFinal(LEAD, 18_500_000, false, "acordado")).toEqual({ ok: false, error: "Ese cambio no aplica al estado actual del lead." });
   });
 });
 
 describe("no aprobó", () => {
-  it("el asesor del lead puede, después de entregar el render; primero fotos, luego la base", async () => {
+  it("W8: el asesor del lead puede; NO se borran fotos ni datos, solo se marca en la base", async () => {
     e.rol = "asesor";
-    expect(await noAprobo(LEAD, true)).toEqual({ ok: true });
-    expect(e.fotosLlamadas).toBe(1);
-    expect(e.rpc[0]).toMatchObject({ fn: "borrar_datos_cliente", args: { p_lead: LEAD, p_autor: UID, p_motivo: "no_aprobo" } });
+    expect(await noAprobo(LEAD)).toEqual({ ok: true });
+    expect(e.fotosLlamadas).toBe(0);
+    expect(e.rpc).toEqual([{ fn: "marcar_no_aprobo", args: { p_lead: LEAD, p_autor: UID } }]);
   });
 
-  it("sin marcar que entregó el render, no borra nada", async () => {
-    expect(await noAprobo(LEAD, false)).toMatchObject({ ok: false });
-    expect(e.fotosLlamadas + e.rpc.length).toBe(0);
-  });
-
-  it("un lead que no ve (de otro asesor) o que no pagó el diseño: no borra nada", async () => {
+  it("un lead que no ve (de otro asesor) o que no pagó el diseño: no hace nada", async () => {
     e.visible = false;
-    expect(await noAprobo(LEAD, true)).toMatchObject({ ok: false });
+    expect(await noAprobo(LEAD)).toMatchObject({ ok: false });
     e.visible = true;
     e.lead = { pago_estado: "nada", estado: "contactado" };
-    expect(await noAprobo(LEAD, true)).toMatchObject({ ok: false });
+    expect(await noAprobo(LEAD)).toMatchObject({ ok: false });
     e.lead = { pago_estado: "anticipo", estado: "aprobado" };
-    expect(await noAprobo(LEAD, true)).toMatchObject({ ok: false });
+    expect(await noAprobo(LEAD)).toMatchObject({ ok: false });
     expect(e.fotosLlamadas + e.rpc.length).toBe(0);
   });
+});
 
-  it("si las fotos no se pudieron borrar, no sigue con los datos", async () => {
-    e.fotosOk = false;
-    expect(await noAprobo(LEAD, true)).toMatchObject({ ok: false });
-    expect(e.rpc).toHaveLength(0);
+describe("W8: enviar al cliente (propuesta, ajuste, saldo, render)", () => {
+  it("el asesor del lead envía el correo y queda en el historial a su nombre", async () => {
+    e.rol = "asesor";
+    expect(await enviarAvisoCliente(LEAD, "render")).toEqual({ ok: true });
+    expect(e.correos).toBe(1);
+    expect(e.actividades[0]).toMatchObject({ lead_id: LEAD, autor_id: UID, tipo: "operflow", detalle: "Se le envió al cliente por correo: el render" });
+  });
+
+  it("sin correo del cliente, lead ajeno o tipo inventado: no envía nada", async () => {
+    e.correoOk = false;
+    expect(await enviarAvisoCliente(LEAD, "propuesta")).toMatchObject({ ok: false });
+    expect(e.actividades).toHaveLength(0);
+    e.correoOk = true;
+    e.visible = false;
+    expect(await enviarAvisoCliente(LEAD, "propuesta")).toMatchObject({ ok: false });
+    e.visible = true;
+    expect(await enviarAvisoCliente(LEAD, "otro" as "render")).toMatchObject({ ok: false });
+    expect(e.correos).toBe(1);
+  });
+
+  it("con los cobros en pausa no se anuncia el saldo", async () => {
+    vi.stubEnv("COBROS_LEADS_ACTIVOS", "");
+    expect(await enviarAvisoCliente(LEAD, "saldo_listo")).toMatchObject({ ok: false });
+    expect(e.correos).toBe(0);
   });
 });
 

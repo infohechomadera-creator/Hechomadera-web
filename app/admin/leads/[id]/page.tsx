@@ -12,6 +12,7 @@ import type { CiudadActiva, Producto } from "@/lib/precios/tipos";
 import { MOTIVO_SIN_COBRO, siguienteCobro, sumarPagado, type LeadParaCobro } from "@/lib/pagos/calcular";
 import { urlDelSitio } from "@/lib/pagos/preferencia";
 import { cobrosLeadsActivos } from "@/lib/pagos/procesar";
+import { avisosDisponibles } from "@/lib/integracion/avisos-cliente";
 import {
   ETIQUETA_ESTADO,
   UUID,
@@ -57,6 +58,16 @@ type Lead = {
   operflow_etapa: string | null;
   operflow_estado: string | null;
   operflow_url_propuesta: string | null;
+  operflow_etapa_estado: string | null;
+  operflow_etapa_orden: number | null;
+  operflow_url_render: string | null;
+  operflow_render_vence_en: string | null;
+  operflow_propuesta_vence_en: string | null;
+  operflow_anticipo: number | null;
+  operflow_url_ajuste: string | null;
+  operflow_valor_ajustado: number | null;
+  operflow_ajuste_estado: string | null;
+  operflow_ajuste_vence_en: string | null;
   es_prueba: boolean;
 };
 
@@ -87,7 +98,7 @@ export default async function AdminLeadPage({ params }: { params: Promise<{ id: 
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "id, ciudad, estado, pago_estado, asesor_id, proximo_contacto, rango_min, rango_max, configuracion, creado_at, producto, pago_token, valor_final, valor_final_medido, operflow_proyecto_id, operflow_etapa, operflow_estado, operflow_url_propuesta, es_prueba, clientes(nombre, telefono, email, autorizacion_datos_at, autorizacion_version, datos_borrados_at), archivos(ruta)",
+      "id, ciudad, estado, pago_estado, asesor_id, proximo_contacto, rango_min, rango_max, configuracion, creado_at, producto, pago_token, valor_final, valor_final_medido, operflow_proyecto_id, operflow_etapa, operflow_estado, operflow_url_propuesta, operflow_etapa_estado, operflow_etapa_orden, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_anticipo, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, clientes(nombre, telefono, email, autorizacion_datos_at, autorizacion_version, datos_borrados_at), archivos(ruta)",
     )
     .eq("id", id)
     .maybeSingle<Lead>();
@@ -238,9 +249,31 @@ export default async function AdminLeadPage({ params }: { params: Promise<{ id: 
           proyectoId: lead.operflow_proyecto_id,
           etapa: lead.operflow_etapa,
           estado: lead.operflow_estado,
+          etapaEstado: lead.operflow_etapa_estado,
+          etapaOrden: lead.operflow_etapa_orden,
           urlPropuesta: lead.operflow_url_propuesta,
+          propuestaVence: lead.operflow_propuesta_vence_en,
+          anticipo: lead.operflow_anticipo == null ? null : Number(lead.operflow_anticipo),
+          urlRender: lead.operflow_url_render,
+          renderVence: lead.operflow_render_vence_en,
+          ajuste: lead.operflow_ajuste_estado
+            ? {
+                estado: lead.operflow_ajuste_estado,
+                valor: lead.operflow_valor_ajustado == null ? null : Number(lead.operflow_valor_ajustado),
+                url: lead.operflow_url_ajuste,
+                vence: lead.operflow_ajuste_vence_en,
+              }
+            : null,
         }}
         mensajes={(mensajes ?? []).map((m) => ({ id: m.id, mensaje: m.mensaje, estado: m.estado, error: m.ultimo_error, intentos: m.intentos }))}
+        avisos={avisosDisponibles(
+          { ...lead, valor_final: lead.valor_final == null ? null : Number(lead.valor_final) },
+          {
+            enlaceBase: urlDelSitio(),
+            monto: cobro.ok ? cobro.monto : null,
+            saldoCobrable: cobro.ok && cobro.tipo === "saldo" && cobrosLeadsActivos(),
+          },
+        )}
       />
 
       <PanelCrm
