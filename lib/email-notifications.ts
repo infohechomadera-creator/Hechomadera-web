@@ -567,3 +567,22 @@ export async function avisarClienteOperflow({ tipo, leadId }: { tipo: AvisoClien
   });
   return true;
 }
+
+// ---------------------------------------------------------------------------
+// W8 · Invitación a un asesor: enlace para poner su contraseña (lo envía la web, no Supabase).
+// ---------------------------------------------------------------------------
+export async function enviarInvitacionAsesor({ email, nombre, enlace }: { email: string; nombre: string; enlace: string }): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY) return false;
+  const from = process.env.RESEND_FROM ?? "Hechomadera <info@hechomadera.com>";
+  await sendEmail({
+    from,
+    to: [email],
+    subject: "Tu acceso al panel de Hechomadera",
+    html: cajaCorreo(`
+    <p style="margin:0 0 12px;font-size:18px;font-weight:700;color:#0a0a0a;">Hola ${escaparHtml(nombre.split(" ")[0] ?? "")}</p>
+    <p style="margin:0 0 12px;font-size:14px;color:#404040;">Gerencia te dio acceso al panel de Hechomadera para atender tus leads. Crea tu contraseña con este enlace. Sirve una sola vez y vence pronto; si vence, pide a gerencia que te lo reenvíe.</p>
+    ${botonCorreo(enlace, "Crear mi contraseña")}
+    <p style="margin:16px 0 0;font-size:12px;color:#737373;">Si no esperabas este correo, ignóralo.</p>`),
+  });
+  return true;
+}
