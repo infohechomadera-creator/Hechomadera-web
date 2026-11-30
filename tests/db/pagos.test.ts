@@ -258,7 +258,7 @@ describe("avisos de Operflow (mensaje B)", () => {
     await como(db, sistema, async (tx) => {
       await crearOrden(tx, "ord_ofb1", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_ofb1", 401, "approved", 300000);
-      const aviso = `select public.registrar_aviso_operflow('${huella}', '${IDS.leadA}', 'propuesta_lista', 'p-1', 'propuesta', 'lista', 18000000, 'https://operflow.test/p/1', now()) as r`;
+      const aviso = `select public.registrar_aviso_operflow('${huella}', '${IDS.leadA}', 'propuesta_lista', 'p-1', 'propuesta', 'lista', now(), '{"valor_final": 18000000, "url_propuesta": "https://operflow.test/p/1"}') as r`;
       expect((await uno<{ r: { ok: boolean } }>(tx, aviso)).r.ok).toBe(true);
       expect(await uno(tx, "select estado, valor_final::int, operflow_proyecto_id, operflow_url_propuesta from public.leads where id = $1", [IDS.leadA])).toEqual({
         estado: "propuesta_enviada", valor_final: 18000000, operflow_proyecto_id: "p-1", operflow_url_propuesta: "https://operflow.test/p/1",
@@ -271,14 +271,14 @@ describe("avisos de Operflow (mensaje B)", () => {
   it("no toca leads que no han pagado el diseño", async () => {
     await como(db, sistema, async (tx) => {
       const r = await uno<{ r: { ok: boolean } }>(
-        tx, `select public.registrar_aviso_operflow('${"b".repeat(64)}', '${IDS.leadB}', 'entregado', null, null, null, null, null, now()) as r`);
+        tx, `select public.registrar_aviso_operflow('${"b".repeat(64)}', '${IDS.leadB}', 'entregado', null, null, null, now(), null) as r`);
       expect(r.r.ok).toBe(false);
     });
   });
 });
 
 describe("no aprobó y borrar cliente", () => {
-  it("'no aprobó': el asesor de otro lead no puede; el suyo sí y se borran datos, fotos y notas", async () => {
+  it("'no aprobó' (W8): el asesor de otro lead no puede; el suyo sí y se CONSERVAN datos, fotos y notas", async () => {
     await como(db, sistema, async (tx) => {
       await crearOrden(tx, "ord_noa1", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_noa1", 501, "approved", 300000);
@@ -287,17 +287,35 @@ describe("no aprobó y borrar cliente", () => {
         IDS.leadA, `${IDS.leadA}/30000000-0000-4000-a000-0000000000aa.jpg`]);
       await tx.query(`insert into public.actividades (lead_id, autor_id, tipo, detalle) values ($1, $2, 'nota', 'Vive en la calle 1')`, [IDS.leadA, IDS.asesorA]);
 
-      const ajeno = await uno<{ r: { ok: boolean } }>(tx, `select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorB}', 'no_aprobo') as r`);
+      const ajeno = await uno<{ r: { ok: boolean } }>(tx, `select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorB}') as r`);
       expect(ajeno.r.ok).toBe(false);
-      const ok = await uno<{ r: { ok: boolean; resultado: string } }>(tx, `select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo') as r`);
-      expect(ok.r).toEqual({ ok: true, resultado: "anonimizado" });
+      const ok = await uno<{ r: { ok: boolean } }>(tx, `select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}') as r`);
+      expect(ok.r).toEqual({ ok: true });
 
-      expect(await uno(tx, "select nombre, telefono, email from public.clientes where id = $1", [IDS.clienteA])).toEqual({ nombre: "Cliente borrado", telefono: null, email: null });
+      const cliente = await uno<{ nombre: string; datos_borrados_at: string | null }>(tx, "select nombre, datos_borrados_at from public.clientes where id = $1", [IDS.clienteA]);
+      expect(cliente.nombre).not.toBe("Cliente borrado");
+      expect(cliente.datos_borrados_at).toBeNull();
       expect((await uno<{ estado: string }>(tx, "select estado from public.leads where id = $1", [IDS.leadA])).estado).toBe("no_aprobo");
-      expect(await contar(tx, "select 1 from public.archivos where lead_id = $1", [IDS.leadA])).toBe(0);
-      expect(await contar(tx, "select 1 from public.actividades where tipo = 'nota' and lead_id = $1", [IDS.leadA])).toBe(0);
+      expect(await contar(tx, "select 1 from public.archivos where lead_id = $1", [IDS.leadA])).toBe(1);
+      expect(await contar(tx, "select 1 from public.actividades where tipo = 'nota' and lead_id = $1", [IDS.leadA])).toBe(1);
       expect(await contar(tx, "select 1 from public.pagos where lead_id = $1 and cuenta", [IDS.leadA])).toBe(1);
       expect(await contar(tx, "select 1 from public.mensajes_operflow where lead_id = $1 and mensaje = 'E' and estado = 'pendiente'", [IDS.leadA])).toBe(1);
+      // Una segunda vez ya no aplica (el estado cambió).
+      expect((await uno<{ r: { motivo: string } }>(tx, `select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}') as r`)).r.motivo).toBe("estado");
+    });
+  });
+
+  it("borrar (Ley 1581) un cliente con pagos: anonimiza, NO manda E y cancela lo pendiente", async () => {
+    await como(db, sistema, async (tx) => {
+      await crearOrden(tx, "ord_noa3", "diseno", IDS.leadA, 300000);
+      await registrar(tx, "ord_noa3", 503, "approved", 300000);
+      await tx.query("update public.mensajes_operflow set estado = 'enviado' where lead_id = $1", [IDS.leadA]);
+      await tx.query(`select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}')`);
+      const r = await uno<{ r: { ok: boolean; resultado: string } }>(tx, `select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.gerencia}', 'borrar') as r`);
+      expect(r.r).toEqual({ ok: true, resultado: "anonimizado" });
+      expect(await uno(tx, "select nombre, telefono, email from public.clientes where id = $1", [IDS.clienteA])).toEqual({ nombre: "Cliente borrado", telefono: null, email: null });
+      expect(await contar(tx, "select 1 from public.mensajes_operflow where lead_id = $1 and mensaje = 'E' and estado = 'pendiente'", [IDS.leadA])).toBe(0);
+      expect((await uno<{ r: { ok: boolean } }>(tx, `select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.gerencia}', 'no_aprobo') as r`)).r.ok).toBe(false);
 
       // Nadie con sesión vuelve a llenar los datos del cliente borrado.
       await comoUsuario(tx, IDS.gerencia);
@@ -309,7 +327,7 @@ describe("no aprobó y borrar cliente", () => {
     await como(db, sistema, async (tx) => {
       await crearOrden(tx, "ord_noa2", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_noa2", 502, "approved", 300000);
-      await tx.query(`select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo')`);
+      await tx.query(`select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}')`);
       expect(await uno(tx, "select mensaje, estado from public.mensajes_operflow where lead_id = $1", [IDS.leadA])).toEqual({ mensaje: "A", estado: "cancelado" });
       expect(await contar(tx, "select 1 from public.mensajes_operflow where mensaje = 'E'")).toBe(0);
     });
@@ -317,7 +335,7 @@ describe("no aprobó y borrar cliente", () => {
 
   it("'no aprobó' no aplica a un lead que no ha pagado el diseño", async () => {
     await como(db, sistema, async (tx) => {
-      const r = await uno<{ r: { motivo: string } }>(tx, `select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo') as r`);
+      const r = await uno<{ r: { motivo: string } }>(tx, `select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}') as r`);
       expect(r.r.motivo).toBe("estado");
     });
   });
@@ -427,7 +445,7 @@ describe("refuerzo: ningún lead queda pagado con plata faltante", () => {
 
 describe("refuerzo: avisos de Operflow fuera de orden", () => {
   const aviso = (h: string, lead: string, evento: string, fecha: string, valor: number | null = null) =>
-    `select public.registrar_aviso_operflow('${h.repeat(64)}', '${lead}', '${evento}', 'p-1', 'etapa', 'estado', ${valor ?? "null"}, null, '${fecha}') as r`;
+    `select public.registrar_aviso_operflow('${h.repeat(64)}', '${lead}', '${evento}', 'p-1', 'etapa', 'estado', '${fecha}', '{"valor_final": ${valor ?? "null"}}') as r`;
 
   it("un aviso más viejo se ignora y 'cancelado' no se pisa", async () => {
     await como(db, sistema, async (tx) => {
@@ -445,16 +463,16 @@ describe("refuerzo: avisos de Operflow fuera de orden", () => {
       expect((await uno<{ r: Record<string, unknown> }>(tx, aviso("f", IDS.leadA, "entregado", "2026-11-19T12:00:00Z"))).r.ok).toBe(false);
       await crearOrden(tx, "ord_b2xx", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_b2xx", 802, "approved", 300000);
-      expect((await uno<{ r: Record<string, unknown> }>(tx, aviso("f", IDS.leadA, "entregado", "2026-11-19T12:00:00Z"))).r).toEqual({ ok: true });
+      expect((await uno<{ r: Record<string, unknown> }>(tx, aviso("f", IDS.leadA, "entregado", "2026-11-19T12:00:00Z"))).r).toMatchObject({ ok: true, alertas: [] });
     });
   });
 
-  it("el valor ajustado no cambia un lead que ya pagó todo", async () => {
+  it("el valor aceptado no cambia un lead que ya pagó todo", async () => {
     await como(db, sistema, async (tx) => {
       await crearOrden(tx, "ord_b3xx", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_b3xx", 803, "approved", 300000);
       await tx.query("update public.leads set pago_estado = 'saldo', estado = 'aprobado', valor_final_medido = 1000000 where id = $1", [IDS.leadA]);
-      await tx.query(aviso("9", IDS.leadA, "valor_ajustado", "2026-11-19T12:00:00Z", 2_000_000));
+      await tx.query(aviso("9", IDS.leadA, "valor_aceptado", "2026-11-19T12:00:00Z", 2_000_000));
       expect(Number((await uno<{ valor_final_medido: number }>(tx, "select valor_final_medido from public.leads where id = $1", [IDS.leadA])).valor_final_medido)).toBe(1_000_000);
     });
   });
@@ -472,12 +490,14 @@ describe("refuerzo: borrado", () => {
     });
   });
 
-  it("el E sale si el A se intentó enviar aunque no haya quedado 'enviado'; la nota del pago a mano se limpia", async () => {
+  it("el E sale si el A se intentó enviar aunque no haya quedado 'enviado'; al borrar, la nota del pago a mano se limpia", async () => {
     await como(db, sistema, async (tx) => {
       await tx.query(`select public.registrar_pago_manual('${IDS.leadA}', 'diseno', 300000, '${IDS.gerencia}', 'Transferencia de Ana Pérez', 'ord_c2xx')`);
       await tx.query("update public.mensajes_operflow set intentos = 1 where lead_id = $1 and mensaje = 'A'", [IDS.leadA]);
-      await tx.query(`select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo')`);
+      await tx.query(`select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}')`);
       expect(await contar(tx, "select 1 from public.mensajes_operflow where lead_id = $1 and mensaje = 'E' and estado = 'pendiente'", [IDS.leadA])).toBe(1);
+      expect(await contar(tx, "select 1 from public.actividades where detalle like '%Ana Pérez%'")).toBe(1);
+      await tx.query(`select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.gerencia}', 'borrar')`);
       expect(await contar(tx, "select 1 from public.actividades where detalle like '%Ana Pérez%'")).toBe(0);
       expect((await uno<{ nota: string | null }>(tx, "select nota from public.ordenes where id = 'ord_c2xx'")).nota).toBeNull();
     });
@@ -502,7 +522,7 @@ describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
       await conDiseno(tx, 901);
       await valorFinal(tx, 20_000_000, false);
       await crearOrden(tx, "ord_s902", "anticipo", IDS.leadA, 6_700_000);
-      await tx.query(`select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo')`);
+      await tx.query(`select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}')`);
       expect(await registrar(tx, "ord_s902", 902, "approved", 6_700_000)).toMatchObject({ nuevo_aprobado: false, alerta: "cerrado" });
       expect((await uno<{ pago_estado: string; estado: string }>(tx, "select pago_estado, estado from public.leads where id = $1", [IDS.leadA]))).toEqual({ pago_estado: "diseno", estado: "no_aprobo" });
       expect(await contar(tx, "select 1 from public.mensajes_operflow where mensaje = 'C'")).toBe(0);
@@ -527,7 +547,7 @@ describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
       await registrar(tx, "ord_s905", 905, "approved", 6_700_000);
       await valorFinal(tx, 21_000_000, true);
       await crearOrden(tx, "ord_s906", "saldo", IDS.leadA, 14_000_000);
-      await tx.query(`select public.registrar_aviso_operflow('${"1".repeat(64)}', '${IDS.leadA}', 'cancelado_tras_medicion', null, null, null, null, null, now())`);
+      await tx.query(`select public.registrar_aviso_operflow('${"1".repeat(64)}', '${IDS.leadA}', 'cancelado_tras_medicion', null, null, null, now(), null)`);
       expect(await registrar(tx, "ord_s906", 906, "approved", 14_000_000)).toMatchObject({ alerta: "cerrado" });
       expect((await uno<{ pago_estado: string }>(tx, "select pago_estado from public.leads where id = $1", [IDS.leadA])).pago_estado).toBe("anticipo");
     });
@@ -616,14 +636,15 @@ describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
     });
   });
 
-  it("un valor ajustado tardío se aplica aunque haya llegado antes un cambio de etapa más nuevo", async () => {
+  it("un valor aceptado tardío se aplica aunque haya llegado antes un cambio de etapa más nuevo", async () => {
     await como(db, sistema, async (tx) => {
       await conDiseno(tx, 912);
-      await tx.query(`select public.registrar_aviso_operflow('${"2".repeat(64)}', '${IDS.leadA}', 'etapa_cambiada', 'p', 'produccion', 'x', null, null, '2026-11-19T15:00:00Z')`);
-      await tx.query(`select public.registrar_aviso_operflow('${"3".repeat(64)}', '${IDS.leadA}', 'valor_ajustado', 'p', null, null, 21000000, null, '2026-11-19T14:00:00Z')`);
+      await tx.query("update public.leads set pago_estado = 'anticipo', estado = 'aprobado', valor_final = 20000000 where id = $1", [IDS.leadA]);
+      await tx.query(`select public.registrar_aviso_operflow('${"2".repeat(64)}', '${IDS.leadA}', 'etapa_cambiada', 'p', 'produccion', 'en_curso', '2026-11-19T15:00:00Z', null)`);
+      await tx.query(`select public.registrar_aviso_operflow('${"3".repeat(64)}', '${IDS.leadA}', 'valor_aceptado', 'p', null, null, '2026-11-19T14:00:00Z', '{"valor_final": 21000000}')`);
       expect(Number((await uno<{ v: number }>(tx, "select valor_final_medido as v from public.leads where id = $1", [IDS.leadA])).v)).toBe(21_000_000);
       // Y uno de valor más viejo que el último valor sí se ignora (con rastro en el historial).
-      await tx.query(`select public.registrar_aviso_operflow('${"4".repeat(64)}', '${IDS.leadA}', 'valor_ajustado', 'p', null, null, 19000000, null, '2026-11-19T13:00:00Z')`);
+      await tx.query(`select public.registrar_aviso_operflow('${"4".repeat(64)}', '${IDS.leadA}', 'valor_aceptado', 'p', null, null, '2026-11-19T13:00:00Z', '{"valor_final": 19000000}')`);
       expect(Number((await uno<{ v: number }>(tx, "select valor_final_medido as v from public.leads where id = $1", [IDS.leadA])).v)).toBe(21_000_000);
       expect(await contar(tx, "select 1 from public.actividades where detalle like '%más viejo que el último%'")).toBe(1);
     });
@@ -633,7 +654,7 @@ describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
     await como(db, sistema, async (tx) => {
       await conDiseno(tx, 913);
       await tx.query("update public.mensajes_operflow set estado = 'fallido', intentos = 0, respuesta_http = 0 where mensaje = 'A'");
-      await tx.query(`select public.borrar_datos_cliente('${IDS.leadA}', '${IDS.asesorA}', 'no_aprobo')`);
+      await tx.query(`select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.asesorA}')`);
       expect(await contar(tx, "select 1 from public.mensajes_operflow where mensaje = 'E'")).toBe(1);
     });
   });
@@ -724,8 +745,8 @@ describe("cuarto refuerzo: devoluciones de pagos que contaban", () => {
       await crearOrden(tx, "ord_t041", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_t041", 1041, "approved", 300000);
       const r = await uno<{ r: Record<string, unknown> }>(tx,
-        `select public.registrar_aviso_operflow('${"5".repeat(64)}', '${IDS.leadA}', 'propuesta_lista', 'p', null, null, 800000, null, now()) as r`);
-      expect(r.r).toMatchObject({ ok: true, alerta: "sin_cobro" });
+        `select public.registrar_aviso_operflow('${"5".repeat(64)}', '${IDS.leadA}', 'propuesta_lista', 'p', null, null, now(), '{"valor_final": 800000}') as r`);
+      expect(r.r).toMatchObject({ ok: true, alertas: ["sin_cobro"] });
     });
   });
 });
@@ -776,7 +797,7 @@ describe("detalles finales", () => {
       await crearOrden(tx, "ord_u021", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_u021", 2021, "approved", 300000);
       await valorFinal(tx, 20_000_000, false);
-      await tx.query(`select public.registrar_aviso_operflow('${"6".repeat(64)}', '${IDS.leadA}', 'valor_ajustado', 'p', null, null, 7000000, null, now())`);
+      await tx.query("update public.leads set valor_final_medido = 7000000 where id = $1", [IDS.leadA]);
       await crearOrden(tx, "ord_u022", "anticipo", IDS.leadA, 6_700_000);
       await registrar(tx, "ord_u022", 2022, "approved", 6_700_000);
       expect(await contar(tx, "select 1 from public.actividades where detalle like 'Con el anticipo pagado no queda saldo%'")).toBe(1);
