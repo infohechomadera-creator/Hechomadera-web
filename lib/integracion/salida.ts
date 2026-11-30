@@ -2,7 +2,9 @@
  * Bandeja de salida a Operflow (W5), según docs/CONTRATO-INTEGRACION.md:
  *  A · crear proyecto con brief (al pagar el diseño)   POST {OPERFLOW_URL}/api/v1/proyectos
  *  C · pago registrado (anticipo o saldo)              POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/pagos
- *  E · no aprobó: entregar y borrar                    POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/eliminar
+ *  E · no aprobó: archivar y devolver el render       POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/eliminar
+ *  F · valor corregido a mano (PROPUESTO, aún no está en el contrato; no sale mientras MENSAJE_F_ACTIVO sea false)
+ *                                                      POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/valor
  * La base deja el mensaje "pendiente"; aquí se arma el cuerpo (con los datos de ese momento) y se
  * envía. Si Operflow no está conectado o falla, queda pendiente y se reintenta (botón o tarea diaria).
  * Operflow no duplica: el `id_externo` es el mismo en cada intento.
@@ -14,17 +16,24 @@ import type { ConfiguracionGuardada } from "@/lib/leads";
 
 export const SIN_CONEXION = "Operflow aún no está conectado (faltan OPERFLOW_URL u OPERFLOW_API_KEY).";
 const MAX_INTENTOS = 12;
-/** Los enlaces de las fotos viven 15 minutos: Operflow las copia al recibirlas. */
-const VIDA_FOTOS_SEG = 900;
+/** Contrato O3/O4: los enlaces de las fotos deben durar al menos 7 días (Operflow las copia después y reintenta). */
+const VIDA_FOTOS_SEG = 8 * 24 * 3600;
+/**
+ * Mensaje F (docs/propuesta-mensaje-F.md): se enciende solo cuando el contrato de Operflow lo incluya.
+ * Mientras tanto los F quedan pendientes en la bandeja, sin salir.
+ */
+export const MENSAJE_F_ACTIVO = false;
+export const F_EN_ESPERA = "Esperando que Operflow acepte el mensaje F (valor corregido a mano).";
 
 export const idExterno = (leadId: string) => `lead_${leadId}`;
 
 type Mensaje = {
   id: number;
   lead_id: string;
-  mensaje: "A" | "C" | "E";
+  mensaje: "A" | "C" | "E" | "F";
   pago_id: number | null;
   intentos: number;
+  cuerpo?: Record<string, unknown> | null;
   leads?: { es_prueba: boolean } | null;
 };
 
@@ -71,14 +80,33 @@ export function cuerpoA(
   };
 }
 
-export const referenciaPago = (p: { mp_pago_id: number | null; orden_id: string }) =>
+/** Solo enlaces https bien formados (el render lo abre el cliente). */
+export function enlaceRender(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 500) return null;
+  try {
+    return new URL(v).protocol === "https:" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export const referenciaPago =(p: { mp_pago_id: number | null; orden_id: string }) =>
   p.mp_pago_id ? `mp_${p.mp_pago_id}` : `manual_${p.orden_id}`;
 
-/** Qué hacer con la respuesta de Operflow. */
-export function decidir(status: number, intentos: number): { estado: "enviado" | "pendiente" | "fallido"; error: string | null; esperaMin: number } {
+export const YA_NO_EXISTE = "Operflow ya no tiene este proyecto: se borró a pedido del cliente (410). No se reintenta.";
+
+/** Qué hacer con la respuesta de Operflow (contrato O3/O6). */
+export function decidir(
+  status: number,
+  intentos: number,
+): { estado: "enviado" | "pendiente" | "fallido" | "cancelado"; error: string | null; esperaMin: number } {
   if (status >= 200 && status < 300) return { estado: "enviado", error: null, esperaMin: 0 };
   const siguiente = intentos + 1;
+  // 410: el proyecto se eliminó en Operflow (Ley 1581). Ya no existe; no tiene sentido reintentar.
+  if (status === 410) return { estado: "cancelado", error: YA_NO_EXISTE, esperaMin: 0 };
   if (status === 400 || status === 422) return { estado: "fallido", error: `Operflow rechazó los datos (${status}). Revisar.`, esperaMin: 0 };
+  if (status === 409) return { estado: "fallido", error: "Operflow dice que esa referencia de pago ya se usó en otro pago (409). Revisar.", esperaMin: 0 };
+  if (status === 413) return { estado: "fallido", error: "Operflow dice que el mensaje es demasiado grande (413). Revisar.", esperaMin: 0 };
   if (siguiente >= MAX_INTENTOS) return { estado: "fallido", error: `Operflow no respondió bien tras ${siguiente} intentos (${status || "sin conexión"}).`, esperaMin: 0 };
   const error =
     status === 401 || status === 403 ? `Operflow no aceptó la clave (${status}).` : status === 0 ? "Sin conexión con Operflow." : `Operflow respondió ${status}.`;
@@ -106,6 +134,7 @@ async function armar(m: Mensaje): Promise<{ ruta: string; cuerpo: unknown } | nu
   const db = clienteSistema();
   const ide = encodeURIComponent(idExterno(m.lead_id));
   if (m.mensaje === "E") return { ruta: `/api/v1/proyectos/${ide}/eliminar`, cuerpo: {} };
+  if (m.mensaje === "F") return m.cuerpo ? { ruta: `/api/v1/proyectos/${ide}/valor`, cuerpo: { ...m.cuerpo, referencia: `valor_${m.id}` } } : null;
   if (m.mensaje === "C") {
     const { data: p } = await db
       .from("pagos")
@@ -166,7 +195,7 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
   }
   let q = db
     .from("mensajes_operflow")
-    .select("id, lead_id, mensaje, pago_id, intentos, leads!inner(es_prueba)")
+    .select("id, lead_id, mensaje, pago_id, intentos, cuerpo, leads!inner(es_prueba)")
     .eq("estado", "pendiente")
     .order("id")
     .limit(limite);
@@ -187,9 +216,14 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
 
   const conA = new Set<string>();
   for (const m of mensajes) {
-    // C y E solo cuando el proyecto ya existe en Operflow (A enviado).
-    // C (pago) solo cuando el proyecto ya existe en Operflow (A enviado).
-    // E (borrar) también si el A se intentó alguna vez: pudo crearse allá aunque no supiéramos la respuesta.
+    // F (valor corregido) espera a que el contrato de Operflow lo incluya.
+    if (m.mensaje === "F" && !MENSAJE_F_ACTIVO) {
+      await db.from("mensajes_operflow").update({ ultimo_error: F_EN_ESPERA }).eq("id", m.id).eq("estado", "pendiente");
+      resultado.pendientes++;
+      continue;
+    }
+    // C y F solo cuando el proyecto ya existe en Operflow (A enviado).
+    // E (archivar) también si el A se intentó alguna vez: pudo crearse allá aunque no supiéramos la respuesta.
     if (m.mensaje !== "A" && !conA.has(m.lead_id)) {
       const { data: a } = await db
         .from("mensajes_operflow")
@@ -222,7 +256,7 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
       continue;
     }
     const { status, json } = await llamar(armado.ruta, armado.cuerpo);
-    // "Borrar" un proyecto que Operflow ya no tiene (404) cuenta como hecho.
+    // Archivar un proyecto que Operflow no tiene (404) cuenta como hecho.
     const d = decidir(m.mensaje === "E" && status === 404 ? 200 : status, m.intentos);
     // Solo se actualiza si sigue pendiente: si mientras tanto se canceló (datos borrados), no se pisa.
     const { data: actualizado } = await db
@@ -240,7 +274,7 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
       .select("id");
     await registrarEvento({ direccion: "salida", mensaje: m.mensaje, estado_http: status, detalle: `lead ${m.lead_id.slice(0, 8)}` });
     if (!actualizado?.length) {
-      // Se canceló durante el envío. Si el proyecto alcanzó a crearse en Operflow, hay que pedir que lo borre.
+      // Se canceló durante el envío (no aprobó o datos borrados). Si el proyecto alcanzó a crearse en Operflow, se pide archivarlo.
       if (m.mensaje === "A" && d.estado === "enviado") {
         // Si ya había un E (pudo salir antes de que Operflow terminara de crear el proyecto y recibir 404),
         // se vuelve a poner pendiente para que salga otra vez, ahora que el proyecto sí existe.
@@ -248,7 +282,7 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
         if (yaHabia) {
           await db
             .from("mensajes_operflow")
-            .update({ estado: "pendiente", proximo_intento_at: new Date().toISOString(), ultimo_error: "Reenviar: el proyecto se creó después del primer borrado" })
+            .update({ estado: "pendiente", proximo_intento_at: new Date().toISOString(), ultimo_error: "Reenviar: el proyecto se creó después del primer archivo" })
             .eq("lead_id", m.lead_id)
             .eq("mensaje", "E");
         }
@@ -263,13 +297,23 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
         const proyecto = typeof json.proyecto_id === "string" ? json.proyecto_id.slice(0, 120) : null;
         if (proyecto) await db.from("leads").update({ operflow_proyecto_id: proyecto }).eq("id", m.lead_id);
       }
-      await db.from("actividades").insert({
-        lead_id: m.lead_id,
-        autor_id: null,
-        tipo: "operflow",
-        detalle:
-          m.mensaje === "A" ? "Proyecto enviado a Operflow" : m.mensaje === "C" ? "Pago informado a Operflow" : "Operflow recibió la orden de borrar el proyecto",
-      });
+      let detalle =
+        m.mensaje === "A" ? "Proyecto enviado a Operflow" : m.mensaje === "C" ? "Pago informado a Operflow" : "Operflow recibió el valor corregido a mano";
+      if (m.mensaje === "E") {
+        // Contrato O6/O7: E archiva en la biblioteca y devuelve el enlace al render (90 días).
+        const render = enlaceRender(json.url_render);
+        if (render) await db.from("leads").update({ operflow_url_render: render }).eq("id", m.lead_id);
+        detalle =
+          status === 404
+            ? "Operflow no tenía el proyecto para archivarlo (404)"
+            : json.archivado === false
+              ? "Operflow no archivó el proyecto: ya estaba terminado o cancelado"
+              : `Operflow archivó el proyecto en la biblioteca${render ? "; ya está el enlace al render para enviarlo al cliente" : " (sin render)"}`;
+      }
+      await db.from("actividades").insert({ lead_id: m.lead_id, autor_id: null, tipo: "operflow", detalle });
+    } else if (d.estado === "cancelado") {
+      resultado.fallidos++;
+      await db.from("actividades").insert({ lead_id: m.lead_id, autor_id: null, tipo: "operflow", detalle: YA_NO_EXISTE });
     } else if (d.estado === "fallido") {
       resultado.fallidos++;
     } else {

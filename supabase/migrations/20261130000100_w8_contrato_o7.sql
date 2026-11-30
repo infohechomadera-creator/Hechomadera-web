@@ -39,6 +39,9 @@ alter table public.mensajes_operflow
   add constraint mensajes_operflow_mensaje_check check (mensaje in ('A', 'C', 'E', 'F')),
   add column cuerpo jsonb,
   add constraint mensajes_f_con_cuerpo check ((mensaje = 'F') = (cuerpo is not null));
+alter table public.eventos_integracion drop constraint eventos_integracion_mensaje_check;
+alter table public.eventos_integracion
+  add constraint eventos_integracion_mensaje_check check (mensaje in ('A', 'B', 'C', 'D', 'E', 'F'));
 
 -- 2 ── Reglas del lead: las columnas de Operflow solo las cambia el sistema ─────
 create or replace function public.proteger_campos_lead() returns trigger

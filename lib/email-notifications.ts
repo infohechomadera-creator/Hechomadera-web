@@ -407,3 +407,163 @@ export async function avisarPagoParaRevisar({
 </body></html>`,
   });
 }
+
+// ---------------------------------------------------------------------------
+// W8 · Avisos de Operflow (contrato O7): alertas a gerencia y mensajes al cliente.
+// ---------------------------------------------------------------------------
+const MOTIVO_OPERFLOW: Record<string, string> = {
+  sin_cobro: "Operflow mandó un valor de propuesta con el que no queda anticipo por cobrar. Revisar el valor.",
+  anticipo_distinto: "El anticipo que calculó Operflow no coincide con el de la web. Se cobra el de la web; revisar con Operflow.",
+  saldo_distinto: "El saldo que calculó Operflow no coincide con el de la web. Se cobra el de la web; revisar con Operflow.",
+  saldo_negativo: "El valor con medidas aceptado no deja saldo: el cliente ya pagó eso o más. Devolver la diferencia si corresponde.",
+  devolucion_pendiente: "Operflow canceló el proyecto. Los cobros quedaron bloqueados. Gerencia hace la devolución que corresponda en Mercado Pago.",
+  reactivado: "Operflow reactivó el proyecto. Se reabrieron los cobros. Revisar si había una devolución en curso.",
+  revisar_aviso: "Llegó un aviso de Operflow que no encaja con el estado del lead. Revisar el historial.",
+};
+
+const cajaCorreo = (contenido: string) => `
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:24px 16px;background:#fafafa;font-family:system-ui,sans-serif;">
+  <div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;padding:24px;">${contenido}</div>
+</body></html>`;
+const botonCorreo = (href: string, texto: string) =>
+  `<a href="${escaparHtml(href)}" style="display:inline-block;background:#0a0a0a;color:#fafafa;padding:10px 18px;font-size:13px;text-decoration:none;margin:0 8px 8px 0;">${escaparHtml(texto)}</a>`;
+const fechaCorta = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" }).format(new Date(iso)) : null;
+
+export async function avisarGerenciaOperflow({ alertas, leadId }: { alertas: string[]; leadId: string }): Promise<void> {
+  if (!alertas.length) return;
+  const from = process.env.RESEND_FROM ?? "Hechomadera <info@hechomadera.com>";
+  const to = process.env.CONTACT_TO_EMAIL ?? "infohechomadera@gmail.com";
+  const puntos = alertas.map((a) => `<li style="margin:0 0 8px;">${escaparHtml(MOTIVO_OPERFLOW[a] ?? a)}</li>`).join("");
+  await sendEmail({
+    from,
+    to: [to],
+    subject: `Revisar aviso de Operflow (lead ${leadId.slice(0, 8).toUpperCase()}) — Hechomadera`,
+    html: cajaCorreo(`
+    <p style="margin:0 0 12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:#b91c1c;">Aviso de Operflow</p>
+    <ul style="margin:0 0 16px;padding-left:18px;font-size:14px;color:#0a0a0a;">${puntos}</ul>
+    ${botonCorreo(`${SITE_URL}/admin/leads/${encodeURIComponent(leadId)}`, "Ver el lead")}`),
+  });
+}
+
+export type AvisoCliente = "propuesta" | "ajuste" | "saldo_listo" | "render";
+
+type LeadParaCliente = {
+  ciudad: string;
+  pago_token: string;
+  valor_final: number | null;
+  operflow_url_render: string | null;
+  operflow_render_vence_en: string | null;
+  operflow_propuesta_vence_en: string | null;
+  operflow_url_ajuste: string | null;
+  operflow_valor_ajustado: number | null;
+  operflow_ajuste_vence_en: string | null;
+  clientes: { nombre: string; email: string | null; telefono: string | null; datos_borrados_at: string | null } | null;
+};
+
+type MensajeCliente = { asunto: string; lineas: string[]; botones: { href: string; texto: string }[] };
+
+/** Texto (sin HTML) del mensaje al cliente: sirve para el correo y para el botón de WhatsApp. */
+export function textoAvisoCliente(
+  tipo: AvisoCliente,
+  l: Omit<LeadParaCliente, "clientes"> & { nombre: string },
+  enlacePagina: string,
+  monto: number | null,
+): MensajeCliente {
+  const m = partesAvisoCliente(tipo, l, enlacePagina, monto);
+  // "Hola Ana," y la frase que sigue van en el mismo párrafo.
+  const [saludo, frase, ...resto] = m.lineas;
+  return { ...m, lineas: [`${saludo} ${frase ?? ""}`.trim(), ...resto] };
+}
+
+function partesAvisoCliente(
+  tipo: AvisoCliente,
+  l: Omit<LeadParaCliente, "clientes"> & { nombre: string },
+  enlacePagina: string,
+  monto: number | null,
+): MensajeCliente {
+  const hola = `Hola ${l.nombre.split(" ")[0] ?? ""},`.replace(" ,", ",");
+  const render = l.operflow_url_render ? [{ href: l.operflow_url_render, texto: "Ver tu render" }] : [];
+  switch (tipo) {
+    case "propuesta":
+      return {
+        asunto: "Tu propuesta está lista — Hechomadera",
+        lineas: [
+          hola,
+          `tu propuesta de cocina en ${l.ciudad} está lista.`,
+          l.valor_final ? `Valor total: ${formatCOP(Number(l.valor_final))}.` : "",
+          monto ? `Para aprobarla y empezar, el anticipo es de ${formatCOP(monto)} (ya descontamos el diseño).` : "",
+          fechaCorta(l.operflow_propuesta_vence_en) ? `La propuesta vale hasta el ${fechaCorta(l.operflow_propuesta_vence_en)}.` : "",
+        ].filter(Boolean),
+        botones: [...render, { href: enlacePagina, texto: "Ver tu propuesta" }],
+      };
+    case "ajuste":
+      return {
+        asunto: "Confirmamos tus medidas — Hechomadera",
+        lineas: [
+          hola,
+          "ya confirmamos las medidas de tu cocina.",
+          l.operflow_valor_ajustado ? `El valor con las medidas finales es ${formatCOP(Number(l.operflow_valor_ajustado))}.` : "",
+          "Revisa el detalle y respóndenos en el enlace.",
+          fechaCorta(l.operflow_ajuste_vence_en) ? `Tienes hasta el ${fechaCorta(l.operflow_ajuste_vence_en)}.` : "",
+        ].filter(Boolean),
+        botones: l.operflow_url_ajuste ? [{ href: l.operflow_url_ajuste, texto: "Ver y responder" }] : [],
+      };
+    case "saldo_listo":
+      return {
+        asunto: "Ya puedes pagar el saldo — Hechomadera",
+        lineas: [hola, "gracias por aceptar el valor con medidas.", monto ? `El saldo es de ${formatCOP(monto)}.` : "", "Puedes pagarlo en tu enlace."].filter(Boolean),
+        botones: [{ href: enlacePagina, texto: "Pagar el saldo" }],
+      };
+    case "render":
+      return {
+        asunto: "Tu render — Hechomadera",
+        lineas: [
+          hola,
+          "gracias por confiar en nosotros. Aquí está el render de tu diseño; es tuyo.",
+          fechaCorta(l.operflow_render_vence_en) ? `El enlace funciona hasta el ${fechaCorta(l.operflow_render_vence_en)}; guarda la imagen.` : "",
+        ].filter(Boolean),
+        botones: render,
+      };
+  }
+}
+
+/** Lee el lead y arma el mensaje al cliente. null si no hay a quién o qué enviar. */
+export async function armarAvisoCliente(tipo: AvisoCliente, leadId: string) {
+  const { data } = await clienteSistema()
+    .from("leads")
+    .select(
+      "ciudad, pago_token, valor_final, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_vence_en, clientes(nombre, email, telefono, datos_borrados_at)",
+    )
+    .eq("id", leadId)
+    .maybeSingle<LeadParaCliente>();
+  const cli = data?.clientes;
+  if (!data || !cli || cli.datos_borrados_at) return null;
+  const { urlDelSitio } = await import("@/lib/pagos/preferencia");
+  const { leerCobroLead } = await import("@/lib/pagos/lead");
+  const cobro = tipo === "propuesta" || tipo === "saldo_listo" ? (await leerCobroLead(leadId, { porId: true }))?.cobro : null;
+  const monto = cobro && cobro.ok ? cobro.monto : null;
+  const msg = textoAvisoCliente(tipo, { ...data, nombre: cli.nombre }, `${urlDelSitio()}/pago/lead/${data.pago_token}`, monto);
+  if (!msg.botones.length) return null;
+  return { ...msg, email: cli.email, telefono: cli.telefono };
+}
+
+/** Envía el aviso al correo del cliente (si dejó correo). Devuelve true si salió. */
+export async function avisarClienteOperflow({ tipo, leadId }: { tipo: AvisoCliente; leadId: string }): Promise<boolean> {
+  const msg = await armarAvisoCliente(tipo, leadId);
+  if (!msg?.email) return false;
+  const from = process.env.RESEND_FROM ?? "Hechomadera <info@hechomadera.com>";
+  await sendEmail({
+    from,
+    to: [msg.email],
+    subject: msg.asunto,
+    html: cajaCorreo(`
+    ${msg.lineas.map((t) => `<p style="margin:0 0 12px;font-size:14px;color:#404040;">${escaparHtml(t)}</p>`).join("")}
+    <div style="margin-top:16px;">${msg.botones.map((b) => botonCorreo(b.href, b.texto)).join("")}</div>
+    <p style="margin:16px 0 0;font-size:12px;color:#737373;">¿Dudas? Responde este correo o escríbenos por WhatsApp.</p>`),
+    reply_to: "info@hechomadera.com",
+  });
+  return true;
+}

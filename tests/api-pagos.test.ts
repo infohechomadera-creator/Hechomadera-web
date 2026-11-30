@@ -19,12 +19,15 @@ vi.mock("@/lib/mercadopago", async (orig) => ({
   fetchMercadoPagoPayment: async () => pagoMP,
 }));
 vi.mock("@/lib/integracion/salida", () => ({ enviarPendientes }));
-vi.mock("@/lib/pagos/preferencia", () => ({ crearPreferencia }));
+const vencerCobrosAbiertos = vi.fn(async () => undefined);
+vi.mock("@/lib/pagos/preferencia", () => ({ crearPreferencia, vencerCobrosAbiertos }));
 vi.mock("@/lib/email-notifications", () => ({
   avisarPagoLead: vi.fn(async () => undefined),
   avisarPagoParaRevisar: vi.fn(async () => undefined),
   sendPaymentConfirmationToBuyer: vi.fn(async () => undefined),
   sendNewOrderAlertToSeller: vi.fn(async () => undefined),
+  avisarGerenciaOperflow: vi.fn(async () => undefined),
+  avisarClienteOperflow: vi.fn(async () => true),
 }));
 const sesion = vi.hoisted(() => ({ rol: null as string | null }));
 vi.mock("@/lib/sesion", () => ({
@@ -175,7 +178,7 @@ describe("avisos de Operflow (mensaje B)", () => {
     expect(r.status).toBe(200);
     expect(llamadas.rpc[0]).toMatchObject({
       fn: "registrar_aviso_operflow",
-      args: { p_lead: LEAD, p_evento: "propuesta_lista", p_valor_final: 18000000, p_url_propuesta: "https://o.test/p" },
+      args: { p_lead: LEAD, p_evento: "propuesta_lista", p_datos: { valor_final: 18000000, url_propuesta: "https://o.test/p" } },
     });
     expect(llamadas.rpc[0].args.p_huella).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -184,6 +187,53 @@ describe("avisos de Operflow (mensaje B)", () => {
     const r = await enviar({ evento: "otro", id_externo: "lead_x", datos: { valor_final: -1 } }, "");
     expect(r.status).toBe(400);
     expect((await r.json()).campos).toEqual(["evento", "id_externo", "datos.valor_final"]);
+  });
+
+  it("W8: los repetidos se reconocen por aviso_id aunque cambie otro dato", async () => {
+    const base = { evento: "etapa_cambiada", id_externo: `lead_${LEAD}`, aviso_id: "av-123", etapa: "Contrato", estado: "en_curso" };
+    await enviar({ ...base, fecha: "2026-11-30T10:00:00Z" }, "");
+    await enviar({ ...base, fecha: "2026-11-30T10:05:00Z" }, "");
+    await enviar({ ...base, aviso_id: "av-124" }, "");
+    const [a, b, c] = llamadas.rpc.map((x) => x.args.p_huella);
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
+  });
+
+  it("W8: acepta los eventos nuevos y limpia los datos (sin enlaces http ni claves desconocidas)", async () => {
+    for (const evento of ["valor_aceptado", "cancelado", "no_aprobado", "reactivado"]) {
+      expect((await enviar({ evento, id_externo: `lead_${LEAD}`, datos: { pagado: 300000 } }, "")).status).toBe(200);
+    }
+    await enviar({
+      evento: "propuesta_lista", id_externo: `lead_${LEAD}`,
+      datos: { valor_final: 20000000, anticipo: 6700000, url_render: "http://inseguro.test/r", url_propuesta: "https://o.test/p", otra: "x", vence_en: "2026-12-15T00:00:00-05:00" },
+    }, "");
+    expect(llamadas.rpc.at(-1)!.args.p_datos).toEqual({
+      valor_final: 20000000, anticipo: 6700000, url_propuesta: "https://o.test/p", vence_en: "2026-12-15T05:00:00.000Z",
+    });
+    const malo = await enviar({ evento: "valor_aceptado", id_externo: `lead_${LEAD}`, datos: { saldo: 1.5 } }, "");
+    expect((await malo.json()).campos).toEqual(["datos.saldo"]);
+  });
+
+  it("W8: con la respuesta de la base, avisa a gerencia, al cliente y cierra los cobros", async () => {
+    const correos = await import("@/lib/email-notifications");
+    respuestaRpc = { data: { ok: true, alertas: ["devolucion_pendiente"], cliente: null, cerrar_cobros: true }, error: null };
+    await enviar({ evento: "cancelado", id_externo: `lead_${LEAD}` }, "");
+    expect(correos.avisarGerenciaOperflow).toHaveBeenCalledWith({ alertas: ["devolucion_pendiente"], leadId: LEAD });
+    expect(vencerCobrosAbiertos).toHaveBeenCalledWith(LEAD);
+
+    respuestaRpc = { data: { ok: true, alertas: [], cliente: "propuesta", cerrar_cobros: false }, error: null };
+    await enviar({ evento: "propuesta_lista", id_externo: `lead_${LEAD}`, datos: { valor_final: 1 } }, "");
+    expect(correos.avisarClienteOperflow).toHaveBeenCalledWith({ tipo: "propuesta", leadId: LEAD });
+    expect(llamadas.inserts.at(-1)).toMatchObject({ tabla: "actividades", fila: { detalle: "Se le envió al cliente por correo: la propuesta" } });
+
+    // Con los cobros en pausa (producción sin el interruptor) no se anuncia el saldo.
+    vi.mocked(correos.avisarClienteOperflow).mockClear();
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("COBROS_LEADS_ACTIVOS", "");
+    respuestaRpc = { data: { ok: true, alertas: [], cliente: "saldo_listo" }, error: null };
+    await enviar({ evento: "valor_aceptado", id_externo: `lead_${LEAD}` }, "");
+    expect(correos.avisarClienteOperflow).not.toHaveBeenCalled();
+    respuestaRpc = { data: { ok: true }, error: null };
   });
 });
 
