@@ -7,6 +7,7 @@ import { MOTIVO_SIN_COBRO } from "@/lib/pagos/calcular";
 import { pesos } from "@/lib/leads";
 import { COBROS_EN_PAUSA, cobrosLeadsActivos, puedeCobrarAqui } from "@/lib/pagos/procesar";
 import { rolActual } from "@/lib/sesion";
+import type { ProyectoCliente } from "@/lib/pagos/lead";
 
 export const metadata: Metadata = {
   title: "Pago de tu proyecto",
@@ -35,7 +36,7 @@ export default async function PagoLeadPage({ params }: { params: Promise<{ token
       titulo: `Paga el diseño de tu ${producto}`,
       cuerpo:
         "Con este pago empezamos el diseño de tu proyecto y te enviamos la propuesta en máximo 48 horas. Si apruebas la propuesta, este valor se descuenta del anticipo.",
-      aviso: "El diseño no es reembolsable: si no lo apruebas, recibes el render, es tuyo, y borramos tus datos.",
+      aviso: "El diseño no es reembolsable: si no lo apruebas, recibes el render y es tuyo.",
     },
     anticipo: {
       titulo: `Anticipo de tu ${producto}`,
@@ -51,6 +52,7 @@ export default async function PagoLeadPage({ params }: { params: Promise<{ token
 
   return (
     <div className="mx-auto max-w-lg px-4 py-16 md:px-6 md:py-24">
+      {info.proyecto && <TuProyecto p={info.proyecto} producto={producto} />}
       {!cobrosLeadsActivos() ? (
         <>
           <h1 className="font-display text-2xl font-semibold text-ink md:text-3xl">Pago de tu {producto}</h1>
@@ -117,5 +119,58 @@ export default async function PagoLeadPage({ params }: { params: Promise<{ token
         </a>
       </div>
     </div>
+  );
+}
+
+const fecha = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" }).format(new Date(iso)) : null;
+const botonClaro =
+  "inline-flex items-center justify-center border border-neutral-300 bg-white px-4 py-2.5 text-sm text-ink hover:border-ink";
+
+/** W8 · Lo que Operflow preparó para el cliente: propuesta, render y valor con medidas (contrato O7). */
+function TuProyecto({ p, producto }: { p: ProyectoCliente; producto: string }) {
+  return (
+    <section className="mb-10 border border-neutral-200 bg-white p-5">
+      <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+        {p.noAprobo ? `El render de tu ${producto}` : `Tu ${producto}`}
+      </p>
+      {p.valorFinal != null && (
+        <>
+          <p className="mt-3 text-sm text-ink">
+            Tu propuesta está lista. Valor total: <strong>{pesos(p.valorFinal)}</strong>.
+          </p>
+          {p.propuestaVence && <p className="mt-1 text-xs text-ink-muted">La propuesta vale hasta el {fecha(p.propuestaVence)}.</p>}
+        </>
+      )}
+      {p.ajuste && (
+        <>
+          <p className="mt-3 text-sm text-ink">
+            Ya confirmamos tus medidas.{p.ajuste.valor != null ? <> El valor final es <strong>{pesos(p.ajuste.valor)}</strong>.</> : null} Revísalo y
+            respóndenos{p.ajuste.vence ? ` antes del ${fecha(p.ajuste.vence)}` : ""}.
+          </p>
+          <a href={p.ajuste.url} target="_blank" rel="noopener noreferrer" className={`mt-3 ${botonClaro}`}>
+            Ver y responder
+          </a>
+        </>
+      )}
+      {p.noAprobo && <p className="mt-3 text-sm text-ink">Gracias por confiar en nosotros. El diseño es tuyo: aquí está tu render.</p>}
+      {(p.urlRender || p.urlPropuesta) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {p.urlRender && (
+            <a href={p.urlRender} target="_blank" rel="noopener noreferrer" className={botonClaro}>
+              Ver tu render
+            </a>
+          )}
+          {p.urlPropuesta && (
+            <a href={p.urlPropuesta} target="_blank" rel="noopener noreferrer" className={botonClaro}>
+              Ver la propuesta completa
+            </a>
+          )}
+        </div>
+      )}
+      {p.urlRender && p.renderVence && (
+        <p className="mt-2 text-xs text-ink-muted">El enlace del render funciona hasta el {fecha(p.renderVence)}; guarda la imagen.</p>
+      )}
+    </section>
   );
 }
