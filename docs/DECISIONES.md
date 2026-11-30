@@ -246,3 +246,5 @@
 | Servicio | Qué se hizo | Cómo revertir |
 | --- | --- | --- |
 | GitHub (local) | Etiqueta `respaldo-2026-11-30-antes-w8` sobre `37413fa` | `git checkout respaldo-2026-11-30-antes-w8` |
+- Hallazgo del validador (2026-11-30): los clientes con la autorización `2026-11-24-v1` aceptaron que sus datos se borraran al "No aprobó". Regla: si uno de ellos no aprueba, la web avisa a gerencia para que borre sus datos (aquí y en Operflow) o le pida permiso para conservarlos. Motivo: respetar lo que el cliente aceptó.
+- La migración W8 y el código van juntos: primero la migración en Supabase y enseguida el push. La migración todavía **no está aplicada** (2026-11-30, se cortó la sesión por el límite de uso).

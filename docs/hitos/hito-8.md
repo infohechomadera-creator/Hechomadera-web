@@ -24,5 +24,74 @@ Si la web se conectaba sin estos cambios, habría cobrado el saldo antes de que 
 ## Plan por partes
 W8.1 Respaldo y contrato · W8.2 Base de datos · W8.3 Ruta B · W8.4 Bandeja de salida · W8.5 Panel · W8.6 Página del cliente · W8.7 Legal · W8.8 Detalles del MVP y asesores · W8.9 Cierre.
 
+## Qué cambió (resumen)
+| Tema | Antes | Ahora (W8) |
+| --- | --- | --- |
+| Avisos repetidos de Operflow | Huella del cuerpo completo | Huella de `aviso_id` (si no viene, la del cuerpo) |
+| Eventos B | 5 | 9: se suman `valor_aceptado`, `cancelado`, `no_aprobado` y `reactivado` |
+| `etapa_cambiada` | El estado de la etapa iba a `operflow_estado` | Columnas propias de la etapa (`etapa_clave`, `orden`, estado); `operflow_estado` = estado del proyecto |
+| `propuesta_lista` | Valor y URL | Además anticipo, render, vencimientos; correo automático al cliente |
+| `valor_ajustado` | Habilitaba el saldo | Solo guarda el ajuste y le manda al cliente el enlace para responder |
+| Saldo | Con `valor_ajustado` | Solo con `valor_aceptado` |
+| Cancelado | Sin correo | Bloquea cobros y avisa a gerencia ("Devolución pendiente") |
+| "No aprobó" | Borraba datos, fotos y notas | Solo cambia el estado; E archiva y devuelve el render |
+| Borrar (Ley 1581) | Mandaba E | Sin mensaje; la ficha recuerda borrar en Operflow a mano |
+| 410 / 409 / 413 | Reintento | 410 cancelado sin reintento; 409 y 413 fallido |
+| Fotos a Operflow | Enlaces de 15 min | Enlaces de 8 días |
+| Valor a mano | Gerencia, sin motivo | Gerencia, con motivo; mensaje F en espera |
+| Cliente | Solo veía el cobro | Ve su propuesta, render y ajuste en su enlace |
+| Autorización | `2026-11-24-v1` | `2026-11-30-v1` |
+| Detalles MVP | — | Órdenes solo de tienda y en español, filtro con 7 estados, botón del asistente oculto si está apagado, consulta pública de orden mínima y con tope, tope del contacto, "mismo día hábil", calculadora de `/proyectos` → configurador |
+| Asesores | Se creaban en Supabase | `/admin/asesores`: gerencia invita por correo; el asesor crea su contraseña en `/admin/clave` |
+
+## Pasos para conectar con Operflow en Preview (los hace Alberto)
+1. **Operflow → Equipo → Conexión con tu web:**
+   - Dirección de la web: `https://hechomadera-web-git-w1-dce765-infohechomadera-creators-projects.vercel.app` (sin ruta).
+   - Crear la clave (`opf_…`) y el secreto de avisos. Se ven una sola vez: copiarlos directo a Vercel. Claude no los copia.
+   - Permitir la página de fotos: `https://seazgghpynhflxvrjpee.supabase.co/storage/v1/object/sign/fotos-espacio/`.
+   - Ojo: al pasar a producción hay que cambiar la dirección por `https://hechomadera.com`. Eso borra el secreto y obliga a crear otra clave.
+2. **Vercel → hechomadera-web → Settings → Environment Variables**, solo en **Preview** (rama `w1-w2-base`):
+   - `OPERFLOW_URL`: la dirección de Operflow, sin `/` al final.
+   - `OPERFLOW_API_KEY`: la clave `opf_…`.
+   - `OPERFLOW_WEBHOOK_SECRET`: el secreto de avisos.
+   - `CRON_SECRET`: un texto largo al azar.
+   - Luego "Redeploy" del último despliegue de la rama.
+3. **Vercel → Settings → Deployment Protection:** si la protección de Preview está activa, Operflow no puede entrar a la vista previa (los mensajes B y D recibirían 401 de Vercel). Hay que apagarla para Preview o usar "Protection Bypass for Automation".
+4. **Probar con el ensayo `521787A3`:** en su ficha, "Reenviar a Operflow".
+   - Debe salir 1 A y 2 C. En Operflow debe aparecer el proyecto con las fotos copiadas y los dos pagos.
+   - El A lleva la fecha del pago del diseño (24-nov). Operflow solo acepta fechas de los últimos 30 días, así que hay que probar **antes del 24-dic**.
+5. **Probar un aviso B:** cambiar una etapa del proyecto en Operflow. En la ficha debe aparecer "Etapa N: … · en curso".
+6. **Ensayos nuevos (el `637D0BD9` ya no sirve: se borró con la regla vieja y su A se canceló):**
+   - Lead A: diseño pagado a mano → propuesta en Operflow → llega el correo al cliente → anticipo → ajuste de medidas → el cliente acepta → saldo.
+   - Lead B: diseño pagado → "No aprobó" en la web → Operflow archiva → aparece "Render (no aprobó)" con los botones de WhatsApp y correo.
+7. Si todo sale bien, Alberto da el visto bueno para pasar a `main`. Después repite los pasos 1 a 3 en Production.
+
 ## Bitácora
 - 2026-11-30 · W8.1: etiqueta `respaldo-2026-11-30-antes-w8`; `docs/CONTRATO-INTEGRACION.md` reemplazado por el de Operflow (O7/O7b).
+- 2026-11-30 · W8.2 a W8.8 construidos en commits pequeños.
+  - `5960ac7`: base de datos.
+  - `c63aeb8`: ruta B y bandeja.
+  - `e077576`: ficha.
+  - `63c26fe`: página del cliente, legal y propuesta F.
+  - `9ed35a7`: detalles del MVP.
+  - `da0e614`: asesores.
+  - Resultado: 401 pruebas, lint, tipos y build sin errores.
+- 2026-11-30 · Validador: 8 hallazgos (ninguno grave), todos corregidos en `74700f1`:
+  - La bandeja ya no se bloquea con mensajes que esperan.
+  - El 410 cancela todo lo del lead.
+  - Un ajuste nuevo apaga el saldo.
+  - Los cobros se vencen solo en el lead que se cierra.
+  - Los avisos al cliente se revisan en el servidor, con tope.
+  - El render guarda su vencimiento.
+  - Se avisa cuando el cliente tiene la autorización vieja.
+  - Hay pruebas de permisos.
+  - Resultado: 410 pruebas, lint, tipos y build sin errores.
+
+## Pendiente (siguiente sesión)
+1. Copia de datos en `respaldos/2026-11-30-antes-w8.json`, sin teléfono ni correo, igual que en W5.
+2. Aplicar `20261130000100_w8_contrato_o7.sql` en el SQL Editor de Supabase (Chrome), dentro de begin/commit y comprobando la huella SHA-1.
+3. Justo después, `git push` de `w1-w2-base`.
+   - **Orden obligatorio: migración y push juntos.** El código nuevo necesita las columnas nuevas, y el código viejo de producción tiene "No aprobó" incompatible con la base nueva. Hoy eso no se puede usar en producción: no hay leads reales con el diseño pagado.
+4. Revisar la vista previa con Chrome: ficha, página del cliente, `/admin/asesores`.
+5. Auditor y `/cierre`.
+6. Alberto: los pasos de "Conectar con Operflow en Preview" de arriba, y llevar `docs/propuesta-mensaje-F.md` a la sesión de Operflow.
