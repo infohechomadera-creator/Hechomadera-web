@@ -24,6 +24,7 @@ function consulta(tabla: string) {
       (filtros.push((f) => (c.includes(".") ? (f[c.split(".")[0]] as Fila | undefined)?.[c.split(".")[1]] : f[c]) === v), q),
     lte: (c: string, v: string) => (filtros.push((f) => String(f[c]) <= v), q),
     in: (c: string, v: unknown[]) => (filtros.push((f) => v.includes(f[c])), q),
+    neq: (c: string, v: unknown) => (filtros.push((f) => f[c] !== v), q),
     update: (c: Fila) => ((cambios = c), q),
     insert: (f: Fila) => ((nueva = f), q),
     maybeSingle: async () => ({ data: correr().data?.[0] ?? null, error: null }),
@@ -210,10 +211,58 @@ describe("W8 · contrato O7 en la bandeja", () => {
       { ...tablas.mensajes_operflow[0], estado: "enviado" },
       { id: 4, lead_id: LEAD, mensaje: "F", pago_id: null, cuerpo: { tipo: "final", valor: 1 }, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } },
     ];
-    const { enviarPendientes, F_EN_ESPERA } = await import("@/lib/integracion/salida");
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
     const r = await enviarPendientes({ leadId: LEAD, forzar: true });
     expect(llamadas).toHaveLength(0);
-    expect(r.pendientes).toBe(1);
-    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "pendiente", ultimo_error: F_EN_ESPERA, intentos: 0 });
+    expect(r.pendientes).toBe(0); // ni siquiera se toma: no ocupa cupos de la bandeja
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "pendiente", intentos: 0 });
+  });
+});
+
+describe("W8 · arreglos del validador en la bandeja", () => {
+  const LEAD2 = "20000000-0000-4000-a000-00000000000b";
+  const fila = (id: number, lead: string, mensaje: string, estado = "pendiente", extra: Fila = {}) => ({
+    id, lead_id: lead, mensaje, pago_id: mensaje === "C" ? id : null, estado, intentos: 0, respuesta_http: null, proximo_intento_at: "2000-01-01", leads: { es_prueba: true }, ...extra,
+  });
+
+  it("los C que esperan un A fallido no tapan la bandeja: el A de otro lead sale en la siguiente corrida", async () => {
+    tablas.leads.push({ ...tablas.leads[0], id: LEAD2 });
+    tablas.pagos = [];
+    tablas.mensajes_operflow = [
+      fila(1, LEAD, "A", "fallido", { respuesta_http: 500 }),
+      fila(2, LEAD, "C"), fila(3, LEAD, "C"), fila(4, LEAD, "C"),
+      fila(5, LEAD2, "A"),
+    ];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ limite: 3 });
+    expect(llamadas).toHaveLength(0);
+    await enviarPendientes({ limite: 3 });
+    expect(llamadas).toEqual(["https://operflow.test/api/v1/proyectos"]);
+    expect(tablas.mensajes_operflow.find((m) => m.id === 5)).toMatchObject({ estado: "enviado" });
+  });
+
+  it("un C cuyo A quedó cancelado se cancela y no vuelve a la fila", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "cancelado"), fila(2, LEAD, "C")];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes();
+    expect(tablas.mensajes_operflow[1].estado).toBe("cancelado");
+  });
+
+  it("410 cancela también lo demás pendiente de ese lead", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "enviado"), fila(2, LEAD, "C"), fila(3, LEAD, "C", "fallido")];
+    tablas.pagos = [{ id: 2, tipo: "anticipo", monto: 1, mp_pago_id: 7, orden_id: "o", pagado_at: "2026-11-30T00:00:00Z" }];
+    responder = () => new Response("{}", { status: 410 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ limite: 1 });
+    expect(tablas.mensajes_operflow.map((m) => m.estado)).toEqual(["enviado", "cancelado", "cancelado"]);
+  });
+
+  it("E: guarda también el vencimiento del render (90 días)", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "enviado"), fila(3, LEAD, "E")];
+    responder = () => new Response(JSON.stringify({ archivado: true, url_render: "https://operflow.test/r/2" }), { status: 200 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes();
+    const dias = (Date.parse(String(tablas.leads[0].operflow_render_vence_en)) - Date.now()) / 86_400_000;
+    expect(Math.round(dias)).toBe(90);
   });
 });

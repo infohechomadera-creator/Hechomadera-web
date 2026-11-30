@@ -29,11 +29,11 @@ async function sendEmail(payload: {
   subject: string;
   html: string;
   reply_to?: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.warn("[email-notifications] RESEND_API_KEY no configurado — email no enviado.");
-    return;
+    return false;
   }
   const res = await fetch(RESEND_API, {
     method: "POST",
@@ -43,7 +43,9 @@ async function sendEmail(payload: {
   if (!res.ok) {
     const text = await res.text();
     console.error("[email-notifications] Error Resend:", res.status, text);
+    return false;
   }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +421,7 @@ const MOTIVO_OPERFLOW: Record<string, string> = {
   devolucion_pendiente: "Operflow canceló el proyecto. Los cobros quedaron bloqueados. Gerencia hace la devolución que corresponda en Mercado Pago.",
   reactivado: "Operflow reactivó el proyecto. Se reabrieron los cobros. Revisar si había una devolución en curso.",
   revisar_aviso: "Llegó un aviso de Operflow que no encaja con el estado del lead. Revisar el historial.",
+  autorizacion_vieja: "El cliente no aprobó y había aceptado una autorización anterior que prometía borrar sus datos. Borrarlos (aquí y en Operflow) o pedirle permiso para conservarlos.",
 };
 
 const cajaCorreo = (contenido: string) => `
@@ -544,7 +547,9 @@ export async function armarAvisoCliente(tipo: AvisoCliente, leadId: string) {
   const { urlDelSitio } = await import("@/lib/pagos/preferencia");
   const { leerCobroLead } = await import("@/lib/pagos/lead");
   const cobro = tipo === "propuesta" || tipo === "saldo_listo" ? (await leerCobroLead(leadId, { porId: true }))?.cobro : null;
-  const monto = cobro && cobro.ok ? cobro.monto : null;
+  // El monto solo si corresponde: anticipo para la propuesta, saldo para "saldo listo".
+  const esperado = tipo === "propuesta" ? "anticipo" : "saldo";
+  const monto = cobro && cobro.ok && cobro.tipo === esperado ? cobro.monto : null;
   const msg = textoAvisoCliente(tipo, { ...data, nombre: cli.nombre }, `${urlDelSitio()}/pago/lead/${data.pago_token}`, monto);
   if (!msg.botones.length) return null;
   return { ...msg, email: cli.email, telefono: cli.telefono };
@@ -555,7 +560,7 @@ export async function avisarClienteOperflow({ tipo, leadId }: { tipo: AvisoClien
   const msg = await armarAvisoCliente(tipo, leadId);
   if (!msg?.email) return false;
   const from = process.env.RESEND_FROM ?? "Hechomadera <info@hechomadera.com>";
-  await sendEmail({
+  return sendEmail({
     from,
     to: [msg.email],
     subject: msg.asunto,
@@ -565,7 +570,6 @@ export async function avisarClienteOperflow({ tipo, leadId }: { tipo: AvisoClien
     <p style="margin:16px 0 0;font-size:12px;color:#737373;">¿Dudas? Responde este correo o escríbenos por WhatsApp.</p>`),
     reply_to: "info@hechomadera.com",
   });
-  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +578,7 @@ export async function avisarClienteOperflow({ tipo, leadId }: { tipo: AvisoClien
 export async function enviarInvitacionAsesor({ email, nombre, enlace }: { email: string; nombre: string; enlace: string }): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) return false;
   const from = process.env.RESEND_FROM ?? "Hechomadera <info@hechomadera.com>";
-  await sendEmail({
+  return sendEmail({
     from,
     to: [email],
     subject: "Tu acceso al panel de Hechomadera",
@@ -584,5 +588,4 @@ export async function enviarInvitacionAsesor({ email, nombre, enlace }: { email:
     ${botonCorreo(enlace, "Crear mi contraseña")}
     <p style="margin:16px 0 0;font-size:12px;color:#737373;">Si no esperabas este correo, ignóralo.</p>`),
   });
-  return true;
 }

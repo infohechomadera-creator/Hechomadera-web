@@ -218,3 +218,40 @@ describe("permisos de las columnas nuevas y valores a mano (mensaje F)", () => {
     });
   });
 });
+
+describe("W8 · arreglos del validador en la base", () => {
+  it("un valor_ajustado nuevo por responder apaga el saldo ya habilitado y pide cerrar cobros", async () => {
+    await como(db, sistema, async (tx) => {
+      await conProyecto(tx, 30);
+      await aviso(tx, "propuesta_lista", { valor_final: 20_000_000 });
+      await pagar(tx, "anticipo", 31, 6_700_000);
+      await aviso(tx, "valor_aceptado", { valor_final: 22_000_000 });
+      expect(await uno(tx, "select public.monto_esperado($1, 'saldo')::int as m", [IDS.leadA])).toEqual({ m: 15_000_000 });
+      const r = await aviso(tx, "valor_ajustado", { ajuste_id: "aj-2", url_ajuste: "https://operflow.test/a/2", valor_final: 23_000_000 }, { estado: "por_responder" });
+      expect(r).toMatchObject({ cerrar_cobros: true, cliente: "ajuste" });
+      expect(await lead(tx, "valor_final_medido")).toEqual({ valor_final_medido: null });
+    });
+  });
+
+  it("'No aprobó' de un cliente con la autorización anterior a 2026-11-30-v1 avisa (y queda en el historial)", async () => {
+    await como(db, sistema, async (tx) => {
+      await tx.query("update public.clientes set autorizacion_version = '2026-11-24-v1' where id = $1", [IDS.clienteA]);
+      await pagar(tx, "diseno", 32, 300000);
+      const r = await uno<{ r: R }>(tx, "select public.marcar_no_aprobo($1, $2) as r", [IDS.leadA, IDS.asesorA]);
+      expect(r.r).toEqual({ ok: true, alertas: ["autorizacion_vieja"] });
+      expect(await contar(tx, "select 1 from public.actividades where detalle like 'Ojo: este cliente aceptó una autorización anterior%'")).toBe(1);
+    });
+  });
+
+  it("con sesión nadie ejecuta las funciones nuevas (solo el servidor)", async () => {
+    const llamadas = [
+      `select public.marcar_no_aprobo('${IDS.leadA}', '${IDS.gerencia}')`,
+      `select public.poner_valor_final('${IDS.leadA}', 20000000, false, '${IDS.gerencia}', 'x')`,
+      `select public.registrar_aviso_operflow('${"f".repeat(64)}', '${IDS.leadA}', 'entregado', null, null, null, now(), null)`,
+      `select public.autorizacion_vieja('${IDS.leadA}')`,
+    ];
+    for (const quien of [{ tipo: "publico" } as const, { tipo: "usuario", id: IDS.asesorA } as const, { tipo: "usuario", id: IDS.gerencia } as const]) {
+      for (const sql of llamadas) await expect(como(db, quien, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/);
+    }
+  });
+});

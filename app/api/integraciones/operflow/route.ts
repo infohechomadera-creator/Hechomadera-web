@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   // Contrato O6: cada aviso trae su `aviso_id`; un reintento trae el mismo aunque cambie otro byte.
   const avisoId = texto(aviso.aviso_id, 200);
   const huella = createHash("sha256")
-    .update(avisoId ? `aviso_id:${avisoId}` : cuerpo)
+    .update(avisoId ? `aviso_id:${lead}:${avisoId}` : cuerpo)
     .digest("hex");
   const { data, error } = await clienteSistema().rpc("registrar_aviso_operflow", {
     p_huella: huella,
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 }
 
 async function despues(leadId: string, r: Resultado) {
-  if (r.cerrar_cobros) await vencerCobrosAbiertos(leadId).catch(() => undefined);
+  if (r.cerrar_cobros) await vencerCobrosAbiertos(leadId, { soloLead: true }).catch(() => undefined);
   if (r.alertas?.length) await avisarGerenciaOperflow({ alertas: r.alertas, leadId }).catch(() => undefined);
   // El saldo solo se anuncia si de verdad se puede cobrar en línea (cobros en pausa = no).
   if (r.cliente && (r.cliente !== "saldo_listo" || cobrosLeadsActivos())) {

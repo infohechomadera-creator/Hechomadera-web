@@ -53,3 +53,29 @@ export function avisosDisponibles(
     return { tipo, etiqueta: ETIQUETA[tipo], whatsapp: m.botones.length ? waCliente(cli.telefono, texto) : null, correo: Boolean(cli.email) && m.botones.length > 0 };
   });
 }
+
+/**
+ * Revisión en el servidor (no solo en pantalla): ¿este mensaje se le puede enviar hoy a este cliente?
+ * Usa las mismas reglas que la ficha, con los datos y el cobro calculados en el servidor.
+ */
+export async function avisoPermitido(leadId: string, tipo: AvisoCliente): Promise<boolean> {
+  const { clienteSistema } = await import("@/lib/supabase/servidor");
+  const { leerCobroLead } = await import("@/lib/pagos/lead");
+  const { cobrosLeadsActivos } = await import("@/lib/pagos/procesar");
+  const { data } = await clienteSistema()
+    .from("leads")
+    .select(
+      "estado, pago_estado, ciudad, pago_token, valor_final, operflow_estado, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, clientes(nombre, telefono, email, datos_borrados_at)",
+    )
+    .eq("id", leadId)
+    .maybeSingle<LeadAvisos>();
+  if (!data) return false;
+  const cobro = (await leerCobroLead(leadId, { porId: true }))?.cobro;
+  const saldoCobrable = Boolean(cobro?.ok && cobro.tipo === "saldo" && cobrosLeadsActivos());
+  const lista = avisosDisponibles({ ...data, valor_final: data.valor_final == null ? null : Number(data.valor_final) }, {
+    enlaceBase: "",
+    monto: null,
+    saldoCobrable,
+  });
+  return lista.some((a) => a.tipo === tipo && a.correo);
+}

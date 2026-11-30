@@ -126,7 +126,8 @@ export function PanelPagos(p: Props) {
     ((p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado)) || medido);
   const valorActual = medido ? p.valorMedido : p.valorFinal;
   const puedeNoAprobo = !p.datosBorrados && p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado);
-  const hayPendientes = p.mensajes.some((m) => m.estado === "pendiente" || m.estado === "fallido");
+  // El F en espera (aún no está en el contrato) no cuenta: "Reenviar" no lo puede mandar.
+  const hayPendientes = p.mensajes.some((m) => m.mensaje !== "F" && (m.estado === "pendiente" || m.estado === "fallido"));
 
   return (
     <section className="mt-10">

@@ -331,7 +331,12 @@ begin
       end if;
 
     when 'valor_ajustado' then
-      -- El cliente todavía no aceptó: se guarda y se le envía el enlace. El saldo espera a valor_aceptado.
+      -- El cliente todavía no aceptó: se guarda y se le envía el enlace. El saldo espera a valor_aceptado:
+      -- si ya había un valor aceptado y llega otro ajuste por responder, el saldo se apaga hasta la respuesta.
+      if coalesce(p_estado, '') <> 'aceptado' and v_lead.pago_estado = 'anticipo' and v_lead.valor_final_medido is not null then
+        update public.leads set valor_final_medido = null where id = p_lead;
+        v_cerrar := true;
+      end if;
       update public.leads
       set operflow_ajuste_id = coalesce(left(v_d ->> 'ajuste_id', 120), operflow_ajuste_id),
           operflow_url_ajuste = v_d ->> 'url_ajuste',
@@ -405,6 +410,9 @@ begin
         v_alertas := array_append(v_alertas, 'revisar_aviso');
         v_detalle := v_detalle || ' Ojo: el lead ya tenía el anticipo; revisar con Operflow.';
       end if;
+      if v_lead.estado <> 'no_aprobo' and public.autorizacion_vieja(p_lead) then
+        v_alertas := array_append(v_alertas, 'autorizacion_vieja');
+      end if;
 
     when 'reactivado' then
       if v_cerrado or v_lead.estado = 'no_aprobo' then
@@ -436,6 +444,16 @@ end;
 $$;
 
 -- 5 ── "No aprobó": solo cambia el estado (ya no borra nada) ─────────────────
+-- Antes de la autorización 2026-11-30-v1 se prometía borrar los datos al "No aprobó": esos clientes se avisan.
+create function public.autorizacion_vieja(p_lead uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(
+    (select c.autorizacion_version < '2026-11-30-v1' and c.datos_borrados_at is null
+     from public.leads l join public.clientes c on c.id = l.cliente_id where l.id = p_lead),
+    false)
+$$;
+
 create function public.marcar_no_aprobo(p_lead uuid, p_autor uuid) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -466,6 +484,12 @@ begin
   update public.leads set estado = 'no_aprobo', proximo_contacto = null where id = p_lead;
   insert into public.actividades (lead_id, autor_id, tipo, detalle)
   values (p_lead, p_autor, 'cambio_estado', 'No aprobó. Se conservan sus datos; el render se le envía cuando Operflow lo entregue.');
+  if public.autorizacion_vieja(p_lead) then
+    insert into public.actividades (lead_id, autor_id, tipo, detalle)
+    values (p_lead, null, 'cambio_estado', 'Ojo: este cliente aceptó una autorización anterior que prometía borrar sus datos si no aprobaba. '
+            || 'Gerencia debe borrarlos ("Borrar datos", aquí y en Operflow) o pedirle permiso para conservarlos.');
+    return jsonb_build_object('ok', true, 'alertas', jsonb_build_array('autorizacion_vieja'));
+  end if;
   return jsonb_build_object('ok', true);
 end;
 $$;
@@ -568,8 +592,9 @@ begin
 
   -- Aviso a Operflow (mensaje F, propuesto): solo si el proyecto ya existe allá.
   if exists (select 1 from public.mensajes_operflow where lead_id = p_lead and mensaje = 'A' and estado = 'enviado') then
-    insert into public.mensajes_operflow (lead_id, mensaje, cuerpo)
-    values (p_lead, 'F', jsonb_build_object(
+    -- Queda "pendiente" con el aviso de espera; la bandeja no lo toma mientras F esté apagado.
+    insert into public.mensajes_operflow (lead_id, mensaje, ultimo_error, cuerpo)
+    values (p_lead, 'F', 'Esperando que Operflow acepte el mensaje F (valor corregido a mano).', jsonb_build_object(
       'tipo', case when p_medido then 'medido' else 'final' end,
       'valor', p_valor,
       'moneda', 'COP',
@@ -586,6 +611,7 @@ end;
 $$;
 
 revoke execute on function
+  public.autorizacion_vieja(uuid),
   public.aplicar_pago_aprobado(bigint, uuid, text),
   public.resolver_pago(bigint, uuid, text, text),
   public.registrar_aviso_operflow(text, uuid, text, text, text, text, timestamptz, jsonb),

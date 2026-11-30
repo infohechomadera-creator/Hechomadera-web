@@ -219,7 +219,7 @@ describe("avisos de Operflow (mensaje B)", () => {
     respuestaRpc = { data: { ok: true, alertas: ["devolucion_pendiente"], cliente: null, cerrar_cobros: true }, error: null };
     await enviar({ evento: "cancelado", id_externo: `lead_${LEAD}` }, "");
     expect(correos.avisarGerenciaOperflow).toHaveBeenCalledWith({ alertas: ["devolucion_pendiente"], leadId: LEAD });
-    expect(vencerCobrosAbiertos).toHaveBeenCalledWith(LEAD);
+    expect(vencerCobrosAbiertos).toHaveBeenCalledWith(LEAD, { soloLead: true });
 
     respuestaRpc = { data: { ok: true, alertas: [], cliente: "propuesta", cerrar_cobros: false }, error: null };
     await enviar({ evento: "propuesta_lista", id_externo: `lead_${LEAD}`, datos: { valor_final: 1 } }, "");

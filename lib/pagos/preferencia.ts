@@ -81,18 +81,21 @@ export async function crearPreferencia(args: {
 }
 
 /**
- * Vence en Mercado Pago los cobros abiertos (últimas 25 h) de todos los leads del cliente de este lead.
- * Se usa al marcar "No aprobó" o "Borrar cliente": así el cliente ya no puede pagar un enlace viejo.
+ * Vence en Mercado Pago los cobros abiertos (últimas 25 h) de los leads del cliente de este lead.
+ * Se usa al borrar un cliente (todos sus leads) y, con `soloLead`, al cerrar un proyecto ("No aprobó",
+ * cancelado o archivado en Operflow): así no se vencen los cobros de otros proyectos del mismo cliente.
  * Si Mercado Pago falla, no frena el borrado: la base igual deja cualquier pago que llegue "para revisar".
  */
-export async function vencerCobrosAbiertos(leadId: string): Promise<void> {
+export async function vencerCobrosAbiertos(leadId: string, { soloLead = false }: { soloLead?: boolean } = {}): Promise<void> {
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!token) return;
   const { clienteSistema } = await import("@/lib/supabase/servidor");
   const db = clienteSistema();
   const { data: lead } = await db.from("leads").select("cliente_id").eq("id", leadId).maybeSingle<{ cliente_id: string }>();
   if (!lead) return;
-  const { data: leads } = await db.from("leads").select("id").eq("cliente_id", lead.cliente_id).returns<{ id: string }[]>();
+  const { data: leads } = soloLead
+    ? { data: [{ id: leadId }] }
+    : await db.from("leads").select("id").eq("cliente_id", lead.cliente_id).returns<{ id: string }[]>();
   const desde = new Date(Date.now() - 25 * 3600_000).toISOString();
   const { data: ordenes } = await db
     .from("ordenes")

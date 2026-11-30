@@ -24,6 +24,8 @@ const VIDA_FOTOS_SEG = 8 * 24 * 3600;
  */
 export const MENSAJE_F_ACTIVO = false;
 export const F_EN_ESPERA = "Esperando que Operflow acepte el mensaje F (valor corregido a mano).";
+/** Minutos que un C, E o F espera a que su A salga, antes de volver a la fila. */
+const ESPERA_A_MIN = 30;
 
 export const idExterno = (leadId: string) => `lead_${leadId}`;
 
@@ -204,6 +206,8 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
   q = q.eq("leads.es_prueba", !produccion);
   if (leadId) q = q.eq("lead_id", leadId);
   if (!forzar) q = q.lte("proximo_intento_at", ahora);
+  // Mientras el F esté apagado no se toma: así no ocupa los cupos de la bandeja.
+  if (!MENSAJE_F_ACTIVO) q = q.neq("mensaje", "F");
   const { data: todos } = await q.returns<Mensaje[]>();
   const mensajes =(todos ?? []).filter((m) => Boolean(m.leads?.es_prueba) !== produccion); // doble seguro
   const resultado = { enviados: 0, pendientes: 0, fallidos: 0, conectado: true };
@@ -233,6 +237,21 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
         .maybeSingle<{ id: number; estado: string; intentos: number; respuesta_http: number | null }>();
       const listo = a && (a.estado === "enviado" || (m.mensaje === "E" && (a.intentos > 0 || a.respuesta_http !== null)));
       if (!listo) {
+        if (a?.estado === "cancelado") {
+          // El proyecto nunca va a existir en Operflow (no aprobó antes de salir, o se eliminó): ya no sale.
+          await db
+            .from("mensajes_operflow")
+            .update({ estado: "cancelado", ultimo_error: "El proyecto no está en Operflow; este mensaje ya no sale." })
+            .eq("id", m.id)
+            .eq("estado", "pendiente");
+        } else {
+          // Espera al A sin tapar la bandeja: se corre su turno (cuando el A salga, se vuelve a poner al día).
+          await db
+            .from("mensajes_operflow")
+            .update({ proximo_intento_at: new Date(Date.now() + ESPERA_A_MIN * 60_000).toISOString() })
+            .eq("id", m.id)
+            .eq("estado", "pendiente");
+        }
         resultado.pendientes++;
         continue;
       }
@@ -296,13 +315,24 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
         conA.add(m.lead_id);
         const proyecto = typeof json.proyecto_id === "string" ? json.proyecto_id.slice(0, 120) : null;
         if (proyecto) await db.from("leads").update({ operflow_proyecto_id: proyecto }).eq("id", m.lead_id);
+        // Los C y E que esperaban este A vuelven a la fila de una vez.
+        await db
+          .from("mensajes_operflow")
+          .update({ proximo_intento_at: new Date().toISOString() })
+          .eq("lead_id", m.lead_id)
+          .eq("estado", "pendiente")
+          .neq("mensaje", "A");
       }
       let detalle =
         m.mensaje === "A" ? "Proyecto enviado a Operflow" : m.mensaje === "C" ? "Pago informado a Operflow" : "Operflow recibió el valor corregido a mano";
       if (m.mensaje === "E") {
         // Contrato O6/O7: E archiva en la biblioteca y devuelve el enlace al render (90 días).
         const render = enlaceRender(json.url_render);
-        if (render) await db.from("leads").update({ operflow_url_render: render }).eq("id", m.lead_id);
+        if (render) {
+          // El contrato dice que el enlace dura 90 días (la respuesta no trae la fecha).
+          const vence = new Date(Date.now() + 90 * 24 * 3600_000).toISOString();
+          await db.from("leads").update({ operflow_url_render: render, operflow_render_vence_en: vence }).eq("id", m.lead_id);
+        }
         detalle =
           status === 404
             ? "Operflow no tenía el proyecto para archivarlo (404)"
@@ -313,6 +343,12 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
       await db.from("actividades").insert({ lead_id: m.lead_id, autor_id: null, tipo: "operflow", detalle });
     } else if (d.estado === "cancelado") {
       resultado.fallidos++;
+      // 410: el proyecto se eliminó en Operflow. Nada más de este lead tiene a dónde llegar.
+      await db
+        .from("mensajes_operflow")
+        .update({ estado: "cancelado", ultimo_error: YA_NO_EXISTE })
+        .eq("lead_id", m.lead_id)
+        .in("estado", ["pendiente", "fallido"]);
       await db.from("actividades").insert({ lead_id: m.lead_id, autor_id: null, tipo: "operflow", detalle: YA_NO_EXISTE });
     } else if (d.estado === "fallido") {
       resultado.fallidos++;

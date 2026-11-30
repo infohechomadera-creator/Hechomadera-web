@@ -14,7 +14,9 @@ import { leerCobroLead } from "@/lib/pagos/lead";
 import { crearOrdenId } from "@/lib/pagos/ordenes";
 import { cobrosLeadsActivos } from "@/lib/pagos/procesar";
 import { vencerCobrosAbiertos } from "@/lib/pagos/preferencia";
-import { avisarClienteOperflow, avisarPagoLead, type AvisoCliente } from "@/lib/email-notifications";
+import { avisarClienteOperflow, avisarGerenciaOperflow, avisarPagoLead, type AvisoCliente } from "@/lib/email-notifications";
+import { avisoPermitido } from "@/lib/integracion/avisos-cliente";
+import { dentroDelLimite } from "@/lib/limite";
 import { ESTADOS_A_MANO, UUID, esEstadoAMano, validarNota, validarProximoContacto } from "@/lib/leads";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
@@ -191,9 +193,11 @@ export async function noAprobo(leadId: string): Promise<Resultado> {
   if (lead?.pago_estado !== "diseno" || !["diseno_pagado", "propuesta_enviada"].includes(lead.estado)) {
     return { ok: false, error: "'No aprobó' aplica solo cuando el cliente pagó el diseño y no ha pagado el anticipo." };
   }
-  await vencerCobrosAbiertos(leadId);
+  await vencerCobrosAbiertos(leadId, { soloLead: true });
   const r = await llamarBase("marcar_no_aprobo", { p_lead: leadId, p_autor: s.uid });
   if (!r.ok) return r;
+  const alertas = Array.isArray(r.datos?.alertas) ? (r.datos.alertas as string[]) : [];
+  if (alertas.length) await avisarGerenciaOperflow({ alertas, leadId }).catch(() => undefined);
   await enviarPendientes({ leadId });
   refrescar(leadId);
   return { ok: true };
@@ -209,6 +213,11 @@ export async function enviarAvisoCliente(leadId: string, tipo: AvisoCliente): Pr
   if (!s) return SESION_VENCIDA;
   if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
   if (tipo === "saldo_listo" && !cobrosLeadsActivos()) return { ok: false, error: "Los cobros en línea están en pausa." };
+  // La pantalla solo muestra lo que aplica, pero se vuelve a revisar aquí con los datos del servidor.
+  if (!(await avisoPermitido(leadId, tipo))) return { ok: false, error: "Ese mensaje no aplica hoy a este cliente." };
+  if (!(await dentroDelLimite(`aviso-cliente:${leadId}`, 5, 3600))) {
+    return { ok: false, error: "Ya se le enviaron varios correos a este cliente en la última hora. Intenta más tarde." };
+  }
   const enviado = await avisarClienteOperflow({ tipo, leadId }).catch(() => false);
   if (!enviado) return { ok: false, error: "No se pudo enviar: el cliente no dejó correo o todavía no hay qué enviarle." };
   await clienteSistema()

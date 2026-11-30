@@ -16,14 +16,19 @@ const e = vi.hoisted(() => ({
   esPrueba: false,
   correos: 0,
   correoOk: true,
+  permitido: true,
+  dentro: true,
   actividades: [] as unknown[],
+  alertasGerencia: [] as unknown[],
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/sesion", () => ({ rolActual: async () => e.rol }));
 vi.mock("@/lib/precios/fechas", () => ({ hoyEnColombia: () => "2026-11-19" }));
-vi.mock("@/lib/email-notifications", () => ({ avisarPagoLead: async () => undefined, avisarClienteOperflow: async () => (e.correos++, e.correoOk) }));
+vi.mock("@/lib/email-notifications", () => ({ avisarPagoLead: async () => undefined, avisarClienteOperflow: async () => (e.correos++, e.correoOk), avisarGerenciaOperflow: async (x: unknown) => (e.alertasGerencia.push(x), undefined) }));
 vi.mock("@/lib/pagos/preferencia", () => ({ vencerCobrosAbiertos: async () => undefined }));
+vi.mock("@/lib/integracion/avisos-cliente", () => ({ avisoPermitido: async () => e.permitido }));
+vi.mock("@/lib/limite", () => ({ dentroDelLimite: async () => e.dentro }));
 vi.mock("@/lib/borrado", () => ({ borrarFotosDelCliente: async () => (e.fotosLlamadas++, e.fotosOk) }));
 vi.mock("@/lib/integracion/salida", () => ({ enviarPendientes: async () => ({ enviados: 0, pendientes: 0, fallidos: 0, conectado: false }) }));
 vi.mock("@/lib/pagos/lead", () => ({ leerCobroLead: async () => ({ leadId: LEAD, producto: "cocina", ciudad: "Barranquilla", cobro: e.cobro, esPrueba: e.esPrueba }) }));
@@ -60,7 +65,10 @@ beforeEach(() => {
   e.esPrueba = false;
   e.correos = 0;
   e.correoOk = true;
+  e.permitido = true;
+  e.dentro = true;
   e.actividades.length = 0;
+  e.alertasGerencia.length = 0;
   vi.stubEnv("COBROS_LEADS_ACTIVOS", "true");
   vi.stubEnv("VERCEL_ENV", "production");
 });
@@ -215,5 +223,22 @@ describe("W7 · pago a mano con cobros en pausa", () => {
     e.esPrueba = true;
     expect(await marcarPagoManual(LEAD, "ensayo W7", 6_700_000)).toEqual({ ok: true });
     expect(e.rpc[0]).toMatchObject({ fn: "registrar_pago_manual" });
+  });
+});
+
+describe("W8: arreglos del validador en las acciones", () => {
+  it("el servidor no envía un mensaje que no aplica, ni más de la cuenta", async () => {
+    e.permitido = false;
+    expect(await enviarAvisoCliente(LEAD, "saldo_listo")).toMatchObject({ ok: false, error: "Ese mensaje no aplica hoy a este cliente." });
+    e.permitido = true;
+    e.dentro = false;
+    expect(await enviarAvisoCliente(LEAD, "propuesta")).toMatchObject({ ok: false });
+    expect(e.correos).toBe(0);
+  });
+
+  it("'No aprobó' de un cliente con la autorización vieja avisa a gerencia", async () => {
+    e.respuesta = { ok: true, alertas: ["autorizacion_vieja"] };
+    expect(await noAprobo(LEAD)).toEqual({ ok: true });
+    expect(e.alertasGerencia).toEqual([{ alertas: ["autorizacion_vieja"], leadId: LEAD }]);
   });
 });
