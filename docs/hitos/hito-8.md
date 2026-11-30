@@ -87,11 +87,17 @@ W8.1 Respaldo y contrato · W8.2 Base de datos · W8.3 Ruta B · W8.4 Bandeja de
   - Hay pruebas de permisos.
   - Resultado: 410 pruebas, lint, tipos y build sin errores.
 
-## Pendiente (siguiente sesión)
-1. Copia de datos en `respaldos/2026-11-30-antes-w8.json`, sin teléfono ni correo, igual que en W5.
-2. Aplicar `20261130000100_w8_contrato_o7.sql` en el SQL Editor de Supabase (Chrome), dentro de begin/commit y comprobando la huella SHA-1.
-3. Justo después, `git push` de `w1-w2-base`.
-   - **Orden obligatorio: migración y push juntos.** El código nuevo necesita las columnas nuevas, y el código viejo de producción tiene "No aprobó" incompatible con la base nueva. Hoy eso no se puede usar en producción: no hay leads reales con el diseño pagado.
-4. Revisar la vista previa con Chrome: ficha, página del cliente, `/admin/asesores`.
-5. Auditor y `/cierre`.
-6. Alberto: los pasos de "Conectar con Operflow en Preview" de arriba, y llevar `docs/propuesta-mensaje-F.md` a la sesión de Operflow.
+- 2026-11-30 · Cierre de W8:
+  - Respaldo en `respaldos/2026-11-30-antes-w8.json`: 3 leads; mensajes, 3 pendientes y 1 cancelado; 0 avisos.
+  - Migración `20261130000100_w8_contrato_o7` aplicada en Supabase dentro de begin/commit, con la huella comprobada en el navegador. El primer pegado dañó los acentos; se detectó por la huella y no se ejecutó.
+  - Verificado: 12 columnas nuevas, `cuerpo`, restricción de `operflow_estado` y funciones solo para el servidor.
+  - El control anti-secretos bloqueó el push (falso positivo por el nombre del rol del servidor). Lo subió Alberto (`a405a56`).
+  - Vista previa lista y registros sin errores. `/proyectos`, `/pago/lead/<inválido>` (404) y `/admin/asesores` (pide entrar) responden bien.
+  - Auditor: sin desviaciones graves. Se anotó el archivo borrado `ProjectEstimator.tsx` y se actualizó ESTADO.
+
+## Pendiente (lo hace Alberto)
+1. Con su sesión de gerencia, revisar en la vista previa la ficha del `521787A3` y su página de cliente.
+2. Cerrar la pestaña vacía del SQL Editor en Chrome (descartar).
+3. Los pasos de "Pasos para conectar con Operflow en Preview" de arriba, antes del 24-dic.
+4. Llevar `docs/propuesta-mensaje-F.md` a la sesión de Operflow.
+5. Visto bueno para pasar W8 a `main`. El push a `main` volverá a chocar con el control anti-secretos: lo hace Alberto o autoriza afinar el patrón.
