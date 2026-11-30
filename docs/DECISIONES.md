@@ -224,3 +224,25 @@
 | Servicio | Qué se hizo | Cómo revertir |
 | --- | --- | --- |
 | Chrome (sesión de gerencia de Alberto en la vista previa) | Para registrar los pagos a mano de los ensayos se reemplazó `window.confirm` en la página abierta, para aceptar el diálogo de confirmación. Solo en esa pestaña, ya cerrada; el código de la web no cambió | Se deshace solo al recargar o cerrar la página (ya cerrada) |
+
+## 2026-11-30 · W8: alinear con el contrato de Operflow (O7/O7b) y cerrar el MVP
+- La copia del contrato se reemplaza por la vigente de Operflow (O3 a O7b). Manda la de Operflow.
+- Se aplican las decisiones del 26 y 27-nov que el contrato recoge:
+  - "No aprobó" ya no borra datos, fotos ni notas.
+  - E archiva y devuelve el render.
+  - El borrado por Ley 1581 se hace a mano en los dos sistemas, sin E.
+  - 410 = "ya no existe".
+  - `aviso_id` para los repetidos.
+  - Eventos nuevos: `valor_aceptado`, `cancelado`, `no_aprobado` y `reactivado`.
+  - El saldo se cobra solo tras `valor_aceptado`.
+  - Las fotos van con enlaces de 8 días.
+- Decisiones de Alberto (2026-11-30):
+  - Correo automático al cliente con la propuesta, el ajuste y el saldo listo, más botones de WhatsApp y correo para el asesor.
+  - "Reactivado" reabre el lead y avisa a gerencia.
+  - Valores a mano solo por gerencia y desde la web, con aviso a Operflow. Como no existe en el contrato, se propone el **mensaje F** y la web no lo envía hasta que Operflow lo acepte.
+  - Hacer todos los detalles pequeños del MVP.
+  - Motivo: que la web cumpla el contrato antes de conectarla.
+
+| Servicio | Qué se hizo | Cómo revertir |
+| --- | --- | --- |
+| GitHub (local) | Etiqueta `respaldo-2026-11-30-antes-w8` sobre `37413fa` | `git checkout respaldo-2026-11-30-antes-w8` |
