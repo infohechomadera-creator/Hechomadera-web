@@ -300,3 +300,6 @@
 | Servicio | Qué se hizo | Cómo revertir |
 | --- | --- | --- |
 | GitHub | PR #3 `w1-w2-base` → `main` (W8, F y tope) | Revertir la fusión en GitHub, o Instant Rollback en Vercel |
+- 2026-12-01: Alberto fusionó el PR #3 (`94e4059`). Producción quedó lista en Vercel y hechomadera.com muestra la privacidad nueva.
+- 2026-12-01: en Operflow → Equipo, Claude cambió la dirección de la web a `https://hechomadera.com`. Eso borró el secreto de avisos y la copia de la clave para leer precios. La vista previa queda sin conexión con Operflow. Para revertir: volver a poner la dirección de la vista previa y crear clave y secreto nuevos.
+  - Claude pidió revocar la clave de la vista previa `opf_1e3c…`, pero la confirmación del navegador la tiene que aceptar Alberto.
