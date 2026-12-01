@@ -1,47 +1,37 @@
 # Estado de Hechomadera-web
-> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-11-30.
+> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-12-01 (sesión orquestadora web + Operflow).
 
 ## Dónde vamos
-- W0–W6 en producción (hechomadera.com). W7 cerrado sin dinero real (etiqueta `hito-7`); el W7 con plata real queda como **W7b**.
-- **W8 hecho en la vista previa (etiqueta `hito-8`), sin pasar a `main`:** la web cumple el contrato O7/O7b de Operflow.
-  - "No aprobó" ya no borra datos, hay eventos B nuevos y el saldo solo se cobra tras `valor_aceptado`.
-  - Además: 410, fotos de 8 días, mensaje F en espera, página del cliente con propuesta y render, legal `2026-11-30-v1`, detalles del MVP y `/admin/asesores`.
-  - Diario: `docs/hitos/hito-8.md`.
-- Supabase (ref `seazgghpynhflxvrjpee`): migraciones hasta `20261130000100_w8_contrato_o7`, aplicada y verificada el 2026-11-30. Respaldo local en `respaldos/2026-11-30-antes-w8.json`.
-- **Producción sigue con el código de W7 y ya usa la base de W8.** Hoy no hay riesgo porque no hay leads reales con el diseño pagado, pero conviene pasar W8 a `main` pronto, con el visto bueno de Alberto.
-- Probado: 410 pruebas y lint sin errores. Vista previa `a405a56` lista, registros de Vercel sin errores, y `/proyectos`, la página del cliente y `/admin/asesores` responden bien.
-- Cobros a leads en pausa en producción (`COBROS_LEADS_ACTIVOS` sin valor). La vista previa cobra solo con credencial de prueba.
-- Agente de IA construido y apagado. Operflow: aún sin conectar.
-- Vista previa: https://hechomadera-web-git-w1-dce765-infohechomadera-creators-projects.vercel.app
+- **W8 en producción** (hechomadera.com, PR #3 `94e4059` y PR #4 `e097528`). Cumple el contrato v0.2 de Operflow (O7/O7b + mensaje F).
+- Trabajo en **una sola sesión orquestadora** para la web y Operflow (decisión de Alberto, 2026-12-01). El contrato v0.2 es igual en los dos repositorios; la fuente es la de Operflow.
+- **Operflow conectado con producción:** dirección `https://hechomadera.com`, clave `opf_b84c…` y secreto de avisos solo en Production. La vista previa ya no está conectada.
+- Probado en la vista previa con `521787A3`: A, C, B y F sin errores.
+- **Cobros:** `COBROS_LEADS_ACTIVOS=true` en Production, con **tope de $1.000 por cobro** a prueba de olvidos (`lib/pagos/tope.ts`; sin variable = $1.000; solo `COBRO_TOPE_COP=sin_tope` lo quita). La página de pago se vence al aprobarse un pago. `ENABLE_PAYMENT_TEST_PAGE` está encendida para las pruebas.
+- **Bloqueo de Mercado Pago:**
+  - Primer pago de $1.000: Mercado Pago lo aprobó, pero como pago de prueba. No hubo cobro real.
+  - Con el Access Token de producción, Mercado Pago responde **403 "At least one policy returned UNAUTHORIZED"**.
+  - Crear una aplicación nueva de Checkout Pro da "Tuvimos un problema".
+  - Parece una restricción de la cuenta de Mercado Pago; la resuelve Alberto (validar identidad o datos del negocio, o soporte).
+- 422 pruebas, lint y tipos sin errores. Supabase con migraciones hasta `20261130000100_w8_contrato_o7`.
 
-## Siguiente paso exacto (lo hace Alberto)
-1. Con su sesión de gerencia en la vista previa, revisar la ficha del ensayo `521787A3` y su página de cliente (enlace desde la ficha). Claude no pudo porque no escribe contraseñas.
-2. Cerrar la pestaña vacía del SQL Editor de Supabase en Chrome y elegir "descartar".
-3. **Conectar Operflow en Preview.** En Vercel ya está todo (2026-12-01):
-   - Las 4 variables están solo en Preview, con su Redeploy hecho.
-   - La protección está apagada.
-   - Producción ya no tiene las claves.
-   - Falta en Operflow: que la dirección de la web sea la de la vista previa y que esté permitida la página de fotos (paso 1 del diario).
-   - Después, probar con `521787A3` **antes del 24-dic**.
-4. Llevar `docs/propuesta-mensaje-F.md` a la sesión de Operflow, que debe aceptarlo antes de encender F.
-5. Si todo sale bien, dar el visto bueno para pasar W8 a `main` y repetir la conexión en Production.
+## Siguiente paso exacto
+1. **Ejercicio completo con pagos a mano** (decidido por Alberto 2026-12-01), en **Santa Marta**:
+   - Precios de prueba: diseño $500, anticipo 50%, valor $2.000 (500 + 500 + 1.000).
+   - Antes de cambiarlos, anotar los precios vigentes para volver a ponerlos.
+   - Recorrido: lead real desde hechomadera.com → pago del diseño a mano → A a Operflow → Diseño con render → propuesta (D, precios) → anticipo → medidas y `valor_aceptado` → saldo → producción → acta. Luego un lead B "No aprobó" (E).
+   - Evaluar desde cada persona: cliente, asesor, gerencia, supervisor, jefe de taller, carpintero e instalador.
+2. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta.
+3. Después de las pruebas: apagar `ENABLE_PAYMENT_TEST_PAGE`, volver a poner los precios reales y decidir con Alberto cuándo poner `COBRO_TOPE_COP=sin_tope`.
 
-## Riesgos abiertos
-- Vercel Hobby no permite uso comercial (Pro US$20/mes; decide Alberto). Supabase gratis se pausa tras 1 semana sin uso.
-- El control anti-secretos bloquea cualquier `git push` que incluya la migración W8: la palabra del rol del servidor da falso positivo. Claude no lo evita.
-  - Alberto puede subirlo él mismo o autorizar que se afine el patrón.
-  - Esto pasará de nuevo al llevar W8 a `main`.
-- Producción tiene credencial real de Mercado Pago, protegida por la pausa de cobros. `MERCADOPAGO_WEBHOOK_ENFORCE` no está en `true`.
-- Clientes con la autorización vieja `2026-11-24-v1` que no aprueben: la web avisa a gerencia para que borre sus datos (Ley 1581) o pida permiso.
-- Legal sin abogado (riesgo aceptado). `SUPABASE_SECRET_KEY` aún no es tipo Secret. Agente sin probar con la llave real.
-
-## Pendientes para W7b (dinero real)
-- Precios reales en `/admin/precios`, asesor real (invitar desde `/admin/asesores`) y fotos reales.
-- Encender `COBROS_LEADS_ACTIVOS=true` solo en Production. Llave de Anthropic al final.
-- Por definir: 5 diseños base, costo de la visita de medición y métricas de conversión.
+## Riesgos y pendientes
+- Mercado Pago está retirando la **API de Preferences** que usa la web: hay que pasarse a la **API de Orders** (hito aparte).
+- El Client Secret de producción de Mercado Pago se vio en una lectura de Claude (no se usó). Alberto puede renovarlo.
+- Los avisos `merchant_order` fallan la firma; la web usa solo los de `payment`, que sí pasan.
+- Vercel Hobby no permite uso comercial (Pro US$20/mes; decide Alberto) y guarda los registros solo 1 hora.
+- Claude no puede fusionar PR a `main` ni aflojar el control anti-secretos: las fusiones las hace Alberto en GitHub.
+- Legal sin abogado (riesgo aceptado). La aplicación de Mercado Pago "WooCommerce-…" se borra solo con el sí de Alberto.
 
 ## Antes de empezar una sesión
-- Leer solo este archivo (o `/retomar`). Trabajar en la rama `w1-w2-base`.
-- Nunca leer `.env` ni `.env.local`. Operflow solo por `docs/CONTRATO-INTEGRACION.md`.
-- No correr `npm run build` con el servidor de desarrollo encendido.
-- Para pegar SQL en Supabase: `pbcopy` con `LC_ALL=en_US.UTF-8` y comparar la huella en el navegador.
+- Leer solo este archivo (o `/retomar`). Rama de trabajo `w1-w2-base`. Nunca leer `.env` ni `.env.local`.
+- Operflow: carpeta `/Users/albertocotesd/Desktop/Operflow`, rama `o9-conexion-web`, solo se habla con él por el contrato.
+- En las páginas de llaves (Mercado Pago, Vercel), revisar solo con capturas, sin leer el texto.
