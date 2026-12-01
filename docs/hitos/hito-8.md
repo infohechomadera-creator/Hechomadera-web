@@ -48,7 +48,7 @@ W8.1 Respaldo y contrato · W8.2 Base de datos · W8.3 Ruta B · W8.4 Bandeja de
 1. **Operflow → Equipo → Conexión con tu web:**
    - Dirección de la web: `https://hechomadera-web-git-w1-dce765-infohechomadera-creators-projects.vercel.app` (sin ruta).
    - Crear la clave (`opf_…`) y el secreto de avisos. Se ven una sola vez: copiarlos directo a Vercel. Claude no los copia.
-   - Permitir la página de fotos: `https://seazgghpynhflxvrjpee.supabase.co/storage/v1/object/sign/fotos-espacio/`.
+   - Permitir la página de fotos: solo `seazgghpynhflxvrjpee.supabase.co` (Operflow pide el sitio sin https ni ruta). Ya está guardada (revisado 2026-12-01).
    - Ojo: al pasar a producción hay que cambiar la dirección por `https://hechomadera.com`. Eso borra el secreto y obliga a crear otra clave.
 2. **Vercel → hechomadera-web → Settings → Environment Variables**, solo en **Preview** (rama `w1-w2-base`):
    - `OPERFLOW_URL`: la dirección de Operflow, sin `/` al final.
