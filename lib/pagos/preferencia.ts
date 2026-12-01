@@ -78,9 +78,26 @@ export async function crearPreferencia(args: {
   } catch {
     return { ok: false, status: 502, error: "No pudimos conectar con Mercado Pago. Intenta de nuevo." };
   }
-  const data = (await res.json().catch(() => ({}))) as { id?: string; init_point?: string; sandbox_init_point?: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    init_point?: string;
+    sandbox_init_point?: string;
+    message?: unknown;
+    error?: unknown;
+    cause?: unknown;
+  };
   if (!res.ok) {
-    console.error("[preferencia] Mercado Pago rechazó la preferencia", res.status);
+    // Motivo que da Mercado Pago (código y texto cortos; nunca la llave ni datos del cliente).
+    const corto = (v: unknown) => (typeof v === "string" ? v.replace(/[^\w .:,()-]/g, "").slice(0, 120) : "");
+    const causa = Array.isArray(data.cause) ? (data.cause[0] as { code?: unknown; description?: unknown } | undefined) : undefined;
+    console.error(
+      "[preferencia] Mercado Pago rechazó la preferencia",
+      res.status,
+      corto(data.error),
+      corto(data.message),
+      corto(causa?.code === undefined ? "" : String(causa.code)),
+      corto(causa?.description),
+    );
     return { ok: false, status: 502, error: "Mercado Pago rechazó el cobro. Intenta de nuevo." };
   }
   // Producción: el pago normal. Vista previa y local: el pago de prueba. (Las credenciales de prueba nuevas
