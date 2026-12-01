@@ -206,16 +206,39 @@ describe("W8 · contrato O7 en la bandeja", () => {
     expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/no archivó/);
   });
 
-  it("F (valor corregido) no sale mientras Operflow no lo acepte en el contrato", async () => {
-    tablas.mensajes_operflow = [
-      { ...tablas.mensajes_operflow[0], estado: "enviado" },
-      { id: 4, lead_id: LEAD, mensaje: "F", pago_id: null, cuerpo: { tipo: "final", valor: 1 }, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } },
-    ];
-    const { enviarPendientes } = await import("@/lib/integracion/salida");
+  const F = () => ({
+    id: 4, lead_id: LEAD, mensaje: "F", pago_id: null, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true },
+    cuerpo: { tipo: "final", valor: 21000000, moneda: "COP", motivo: "Descuento", fecha: "2026-12-01T15:00:00Z" },
+  });
+
+  it("F (valor corregido, contrato v0.2) sale a /valor con su referencia única", async () => {
+    const { MENSAJE_F_ACTIVO, enviarPendientes } = await import("@/lib/integracion/salida");
+    expect(MENSAJE_F_ACTIVO).toBe(true);
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, F()];
+    responder = () => new Response(JSON.stringify({ valor_id: "v-1", proyecto_id: "p-1" }), { status: 201 });
     const r = await enviarPendientes({ leadId: LEAD, forzar: true });
-    expect(llamadas).toHaveLength(0);
-    expect(r.pendientes).toBe(0); // ni siquiera se toma: no ocupa cupos de la bandeja
-    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "pendiente", intentos: 0 });
+    expect(llamadas).toEqual([`https://operflow.test/api/v1/proyectos/lead_${LEAD}/valor`]);
+    expect(r.enviados).toBe(1);
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "enviado", ultimo_error: null });
+    expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/valor corregido a mano/);
+  });
+
+  it("F: un 409 queda fallido con el motivo que da Operflow", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, F()];
+    responder = () =>
+      new Response(JSON.stringify({ error: "Conflicto", errores: [{ campo: "proyecto", mensaje: "Operflow aún no tiene una propuesta de este proyecto" }] }), { status: 409 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD, forzar: true });
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "fallido", respuesta_http: 409 });
+    expect(String(tablas.mensajes_operflow[1].ultimo_error)).toMatch(/no aplicó el valor corregido \(409\): Operflow aún no tiene una propuesta/);
+  });
+
+  it("decidir: el 409 de un pago (C) sigue explicando la referencia repetida", async () => {
+    const { decidir, motivoOperflow } = await import("@/lib/integracion/salida");
+    expect(decidir(409, 0, "C").error).toMatch(/referencia de pago/);
+    expect(decidir(409, 0, "F", null).error).toMatch(/revisar en Operflow/);
+    expect(motivoOperflow({ errores: [{ mensaje: " a\n b " }] })).toBe("a b");
+    expect(motivoOperflow({})).toBeNull();
   });
 });
 

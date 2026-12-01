@@ -158,7 +158,7 @@ export async function marcarPagoManual(leadId: string, nota: string, montoVisto:
 /**
  * Solo gerencia (decisión de Alberto 2026-11-30): valor final de la propuesta (o, ya pagado el anticipo,
  * el valor con medidas confirmadas), con motivo. Si el proyecto ya está en Operflow, la base deja el
- * mensaje F para avisarle (sale cuando Operflow lo acepte en el contrato).
+ * mensaje F para avisarle (contrato v0.2) y se envía de una vez.
  */
 export async function ponerValorFinal(leadId: string, valor: number, medido: boolean, motivo: string): Promise<Resultado> {
   if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;

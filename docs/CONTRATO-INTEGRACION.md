@@ -1,7 +1,7 @@
-# Contrato de integración: Web Hechomadera ↔ Operflow (v0.1 · 2026-11-17)
+# Contrato de integración: Web Hechomadera ↔ Operflow (v0.2 · 2026-12-01)
 
 > **Dónde va:** el original vive en el repositorio de **Operflow** (`docs/CONTRATO-INTEGRACION.md`). La web guarda una copia de solo lectura en `docs/CONTRATO-INTEGRACION.md`. Si cambia, se cambia primero en Operflow y se copia a la web.
-> **Estado:** mensajes A y C construidos en el hito O3 (2026-11-24), más la consulta de ciudades. D construido en el hito O5 (2026-11-26). B y E en O6 (2026-11-26); eventos de medidas, render y cancelación en O7 (2026-11-27).
+> **Estado:** mensajes A y C construidos en el hito O3 (2026-11-24), más la consulta de ciudades. D construido en el hito O5 (2026-11-26). B y E en O6 (2026-11-26); eventos de medidas, render y cancelación en O7 (2026-11-27). **F (valor corregido a mano desde la web) en O9b (2026-12-01).**
 
 ## 1. Reparto de responsabilidades
 
@@ -13,7 +13,7 @@
 
 **Regla:** cada dato tiene un solo dueño. La web no guarda etapas de producción; Operflow no guarda el historial comercial del lead.
 
-## 2. Los 5 mensajes del Momento 1
+## 2. Los 6 mensajes del Momento 1
 
 ### A. Web → Operflow: "crear proyecto con brief"
 **Qué lo dispara (decidido 2026-11-17):** el **pago del diseño** confirmado por Mercado Pago. Es la única puerta de entrada. Se envía automáticamente desde el webhook de pagos de la web, sin que nadie oprima un botón. Si el pago no se confirma, no se envía nada.
@@ -156,6 +156,46 @@ Si el cliente no aprueba el diseño, no se le devuelve el pago. **El diseño es 
    - Responde con la confirmación del borrado.
 4. La web borra los datos personales del lead y conserva solo lo que la ley obliga a guardar del pago (factura y registro contable).
 
+### F. Web → Operflow: "valor corregido a mano"
+> **Decidido por Alberto el 2026-12-01** (propuesta de la web del 2026-11-30, `docs/propuesta-mensaje-F.md` de la web). Construido en O9b (`supabase/hito-O9b-mensaje-f.sql`).
+
+**Por qué:** solo gerencia puede cambiar a mano el valor del proyecto, y solo desde la web. Cada cambio llega a Operflow para que los dos muestren el mismo valor.
+
+`POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/valor`, con la misma clave (`Authorization: Bearer ...`).
+
+```json
+{
+  "tipo": "final",
+  "valor": 21000000,
+  "moneda": "COP",
+  "motivo": "Descuento acordado con el cliente",
+  "fecha": "2026-11-30T15:00:00Z",
+  "referencia": "valor_123"
+}
+```
+
+- `tipo`: `final` (valor de la propuesta, antes del anticipo) o `medido` (valor con medidas, después del anticipo).
+- `valor`: entero en pesos, mayor que 0. `moneda`: `COP`.
+- `motivo`: lo que escribió gerencia (3 a 300 caracteres, sin datos de contacto).
+- `fecha`: cuándo se hizo el cambio en la web (ISO 8601 con zona horaria).
+- `referencia`: única por cambio. Un reintento manda la misma; Operflow no lo aplica dos veces.
+
+**Qué hace Operflow (respuestas de Alberto, 2026-12-01):**
+1. `final` (solo si aún no llega el anticipo):
+   - Si el cliente todavía no aceptó la propuesta, Operflow la reemplaza por una igual con el valor nuevo, ya lista. La web recibe otra vez `propuesta_lista` con el valor, el anticipo y un enlace nuevo (el anterior se apaga).
+   - Si el cliente ya la aceptó, solo cambia su valor. No se manda `propuesta_lista`.
+   - Si Operflow todavía no armó ninguna propuesta, responde `409`: gerencia la arma primero en Operflow.
+2. `medido` (solo con el anticipo pagado): queda como **valor con medidas ya aceptado** (autorizado por gerencia en la web). Si había un ajuste esperando al cliente, se apaga. La etapa Medidas se termina y la producción sigue (eso sí llega como `etapa_cambiada`). Operflow **no** manda `valor_ajustado` ni `valor_aceptado` por este cambio: la web ya cobra el saldo con su propio valor. Un segundo `medido` corrige ese mismo valor.
+3. No hace falta aprobación de gerencia en Operflow: basta con que venga de la web. Gerencia de Operflow recibe un aviso en la app y ve cada cambio con su motivo.
+
+**Respuestas:**
+- `200` o `201`: aplicado. También `200` si esa `referencia` ya se había aplicado.
+- `400`: datos inválidos (no se reintenta).
+- `404`: no existe el proyecto (la web reintenta).
+- `409`: no se puede aplicar: el proyecto está entregado, archivado o cancelado; el `tipo` no cuadra (`final` con anticipo o `medido` sin anticipo); no hay propuesta; o la `referencia` ya se usó en otro cambio. Trae `errores` con el motivo. La web lo marca fallido y gerencia lo revisa.
+- `410`: el proyecto se eliminó por la Ley 1581 (no se reintenta).
+- `401`, `429` y `5xx`: la web reintenta.
+
 ## 3. Seguridad (obligatorio)
 
 - **Solo de servidor a servidor.** El navegador del cliente nunca llama a Operflow.
@@ -183,5 +223,5 @@ Ninguna. Las del 2026-11-17 están cerradas, y las del 2026-11-26 (tras el mapa 
   - usa `aviso_id` para reconocer avisos repetidos;
   - acepta `etapa_clave` y `orden`;
   - el mensaje B suma los eventos `no_aprobado` y `cancelado`.
-- **Valor con medidas (decidido 2026-11-27):** lo calcula Operflow, lo aprueba siempre gerencia y el cliente lo acepta por enlace (ver mensaje B). La web lo recibe en `valor_ajustado` y cobra el saldo.
+- **Valor con medidas (decidido 2026-11-27):** lo calcula Operflow, lo aprueba siempre gerencia y el cliente lo acepta por enlace (ver mensaje B). La web lo recibe en `valor_ajustado` y cobra el saldo solo con `valor_aceptado` (O7b). Si gerencia corrige el valor en la web, va por el mensaje F.
 - **Por decidir más adelante:** si se avisan las devoluciones y si basta un color para cuerpos y frentes.

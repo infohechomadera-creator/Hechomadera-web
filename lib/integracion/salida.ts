@@ -3,7 +3,7 @@
  *  A · crear proyecto con brief (al pagar el diseño)   POST {OPERFLOW_URL}/api/v1/proyectos
  *  C · pago registrado (anticipo o saldo)              POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/pagos
  *  E · no aprobó: archivar y devolver el render       POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/eliminar
- *  F · valor corregido a mano (PROPUESTO, aún no está en el contrato; no sale mientras MENSAJE_F_ACTIVO sea false)
+ *  F · valor corregido a mano (contrato v0.2, O9b de Operflow; se apaga con MENSAJE_F_ACTIVO = false)
  *                                                      POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/valor
  * La base deja el mensaje "pendiente"; aquí se arma el cuerpo (con los datos de ese momento) y se
  * envía. Si Operflow no está conectado o falla, queda pendiente y se reintenta (botón o tarea diaria).
@@ -19,10 +19,10 @@ const MAX_INTENTOS = 12;
 /** Contrato O3/O4: los enlaces de las fotos deben durar al menos 7 días (Operflow las copia después y reintenta). */
 const VIDA_FOTOS_SEG = 8 * 24 * 3600;
 /**
- * Mensaje F (docs/propuesta-mensaje-F.md): se enciende solo cuando el contrato de Operflow lo incluya.
- * Mientras tanto los F quedan pendientes en la bandeja, sin salir.
+ * Mensaje F (contrato v0.2, 2026-12-01): Operflow lo aceptó en su hito O9b. Si se apaga (false),
+ * los F quedan pendientes en la bandeja, sin salir.
  */
-export const MENSAJE_F_ACTIVO = false;
+export const MENSAJE_F_ACTIVO = true;
 export const F_EN_ESPERA = "Esperando que Operflow acepte el mensaje F (valor corregido a mano).";
 /** Minutos que un C, E o F espera a que su A salga, antes de volver a la fila. */
 const ESPERA_A_MIN = 30;
@@ -98,16 +98,32 @@ export const referenciaPago =(p: { mp_pago_id: number | null; orden_id: string }
 export const YA_NO_EXISTE = "Operflow ya no tiene este proyecto: se borró a pedido del cliente (410). No se reintenta.";
 
 /** Qué hacer con la respuesta de Operflow (contrato O3/O6). */
+/** El primer motivo que trae Operflow en `errores` (texto corto y sin saltos), o null. */
+export function motivoOperflow(json: Record<string, unknown>): string | null {
+  const errores = json.errores;
+  const primero = Array.isArray(errores) ? (errores[0] as { mensaje?: unknown } | undefined) : undefined;
+  return typeof primero?.mensaje === "string" ? primero.mensaje.replace(/\s+/g, " ").trim().slice(0, 160) || null : null;
+}
+
 export function decidir(
   status: number,
   intentos: number,
+  mensaje?: Mensaje["mensaje"],
+  motivo?: string | null,
 ): { estado: "enviado" | "pendiente" | "fallido" | "cancelado"; error: string | null; esperaMin: number } {
   if (status >= 200 && status < 300) return { estado: "enviado", error: null, esperaMin: 0 };
   const siguiente = intentos + 1;
   // 410: el proyecto se eliminó en Operflow (Ley 1581). Ya no existe; no tiene sentido reintentar.
   if (status === 410) return { estado: "cancelado", error: YA_NO_EXISTE, esperaMin: 0 };
   if (status === 400 || status === 422) return { estado: "fallido", error: `Operflow rechazó los datos (${status}). Revisar.`, esperaMin: 0 };
-  if (status === 409) return { estado: "fallido", error: "Operflow dice que esa referencia de pago ya se usó en otro pago (409). Revisar.", esperaMin: 0 };
+  if (status === 409) {
+    // F: Operflow explica por qué no aplicó el valor (sin propuesta, tipo que no cuadra, proyecto cerrado...).
+    const error =
+      mensaje === "F"
+        ? `Operflow no aplicó el valor corregido (409): ${motivo || "revisar en Operflow"}.`
+        : "Operflow dice que esa referencia de pago ya se usó en otro pago (409). Revisar.";
+    return { estado: "fallido", error, esperaMin: 0 };
+  }
   if (status === 413) return { estado: "fallido", error: "Operflow dice que el mensaje es demasiado grande (413). Revisar.", esperaMin: 0 };
   if (siguiente >= MAX_INTENTOS) return { estado: "fallido", error: `Operflow no respondió bien tras ${siguiente} intentos (${status || "sin conexión"}).`, esperaMin: 0 };
   const error =
@@ -276,7 +292,7 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
     }
     const { status, json } = await llamar(armado.ruta, armado.cuerpo);
     // Archivar un proyecto que Operflow no tiene (404) cuenta como hecho.
-    const d = decidir(m.mensaje === "E" && status === 404 ? 200 : status, m.intentos);
+    const d = decidir(m.mensaje === "E" && status === 404 ? 200 : status, m.intentos, m.mensaje, motivoOperflow(json));
     // Solo se actualiza si sigue pendiente: si mientras tanto se canceló (datos borrados), no se pisa.
     const { data: actualizado } = await db
       .from("mensajes_operflow")

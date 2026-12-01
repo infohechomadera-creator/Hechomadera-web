@@ -1,5 +1,5 @@
 # Propuesta para el contrato: mensaje F (Web → Operflow) "valor corregido a mano"
-> Propuesta de la web, 2026-11-30 (hito W8). **No está en el contrato.** Alberto la lleva a la sesión de Operflow; si Operflow la acepta, se agrega primero a su `docs/CONTRATO-INTEGRACION.md` y luego se copia a la web.
+> Propuesta de la web, 2026-11-30 (hito W8). **Resuelta el 2026-12-01:** Alberto respondió "sí" a las 3 preguntas de abajo (`final` reemplaza la propuesta y vuelve `propuesta_lista`; `medido` cuenta como aceptado y no vuelve `valor_aceptado`; basta gerencia en la web). Ya está en el contrato v0.2, sección F: esa es la versión que vale. Este archivo queda como historia.
 
 ## Por qué
 Decisión de Alberto (2026-11-30): **solo gerencia** puede cambiar a mano los valores del proyecto (el valor final de la propuesta o el valor con medidas), y **solo desde la web**. Cada cambio hecho en la web tiene que llegarle a Operflow automáticamente, para que los dos sistemas muestren el mismo valor.
