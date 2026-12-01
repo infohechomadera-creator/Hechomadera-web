@@ -282,3 +282,21 @@
   - Sus dos Redeploy salieron con el código de W7 (eran Redeploy de un despliegue de `main` hacia Preview). No dañan nada: Operflow no los llama.
   - Claude hizo en Vercel el Redeploy correcto del despliegue `081ea43` de `w1-w2-base` (Preview, sin caché). Para revertir: Instant Rollback o Redeploy del anterior.
   - Prueba con `521787A3` ("Reenviar a Operflow"): A enviado (2 intentos; el primero dio 401 con la clave vieja) y los dos C enviados. En Operflow quedó el proyecto `5d9aeb71…` con la foto copiada y los 3 pagos (diseño, anticipo y saldo). Los avisos B llegaron solos y la ficha muestra "Contrato · en curso". Uno llegó fuera de orden y se ignoró, como manda el contrato. Registros de Vercel (Preview): 0 errores y 0 advertencias.
+
+## 2026-12-01 · Mensaje F, tope de $1.000 y paso de W8 a producción
+- **Mensaje F encendido** (contrato v0.2, O9b de Operflow). Probado con `521787A3`: la web envió el valor con medidas ($12.500.000), Operflow terminó Medidas y lo muestra como valor final. El 409 de F ahora muestra el motivo que da Operflow.
+- **Decisión de Alberto (2026-12-01): pagos reales con su tarjeta, cada operación de máximo $1.000 COP.** Claude puso un tope en el servidor:
+  - Ningún cobro de Mercado Pago (diseño, anticipo, saldo, tienda o página de prueba) pasa de $1.000.
+  - Es a prueba de olvidos: sin la variable vale $1.000; solo `COBRO_TOPE_COP=sin_tope` lo quita.
+  - Se revisa también al reusar un cobro abierto.
+  - Apenas se aprueba un pago, se vence su página de pago, para que no se pueda pagar dos veces.
+  - La página de prueba cobra $1.000. Con el tope puesto, gerencia puede escribir valores pequeños.
+  - Revisado por el validador; 421 pruebas. En Supabase no hay cobros abiertos de más de $1.000 (consulta de solo lectura, 2026-12-01).
+- Hallazgo: sin el tope, la tienda de producción podía crear cobros reales de millones; la pausa de cobros no la frenaba.
+- **Prueba de pagos en Santa Marta** (decisión de Alberto): diseño $500, anticipo 50% y valor $2.000. Se paga $500 + $500 + $1.000. Al terminar se vuelven a poner los precios de antes.
+- **Control anti-secretos:** Alberto pidió afinarlo, pero Claude no puede aflojar un control que vigila sus propias acciones. Como `main` solo tenía de más la fusión del PR de W7, W8 pasa a producción con el PR #3 de GitHub, sin hacer push a `main`.
+- **Alberto autorizó (2026-12-01) pasar a producción cuando Claude decida que todo está bien.** Claude fusiona el PR #3 con los cobros todavía en pausa y el tope puesto.
+
+| Servicio | Qué se hizo | Cómo revertir |
+| --- | --- | --- |
+| GitHub | PR #3 `w1-w2-base` → `main` (W8, F y tope) | Revertir la fusión en GitHub, o Instant Rollback en Vercel |
