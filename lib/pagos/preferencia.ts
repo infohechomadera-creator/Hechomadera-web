@@ -116,17 +116,28 @@ export async function vencerCobrosAbiertos(leadId: string, { soloLead = false }:
     .not("preferencia_id", "is", null)
     .gte("creado_at", desde)
     .returns<{ id: string; preferencia_id: string }[]>();
-  for (const o of ordenes ?? []) {
-    try {
-      const res = await fetch(`https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(o.preferencia_id)}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ expires: true, expiration_date_to: fechaMP(new Date(Date.now() - 60_000)) }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) console.error("[preferencia] no se pudo vencer el cobro", o.id, res.status);
-    } catch {
-      console.error("[preferencia] no se pudo vencer el cobro", o.id);
-    }
+  for (const o of ordenes ?? []) await vencerPreferencia(o.preferencia_id, o.id);
+}
+
+/**
+ * Vence un cobro en Mercado Pago (ya no se puede pagar). Se usa al cerrar o borrar un lead y
+ * apenas entra un pago aprobado: así la misma página de pago no se puede pagar dos veces.
+ * Si Mercado Pago falla, no frena nada (la base deja cualquier pago repetido "para revisar").
+ */
+export async function vencerPreferencia(preferenciaId: string, ordenId = ""): Promise<boolean> {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!token || !preferenciaId) return false;
+  try {
+    const res = await fetch(`https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenciaId)}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ expires: true, expiration_date_to: fechaMP(new Date(Date.now() - 60_000)) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) console.error("[preferencia] no se pudo vencer el cobro", ordenId, res.status);
+    return res.ok;
+  } catch {
+    console.error("[preferencia] no se pudo vencer el cobro", ordenId);
+    return false;
   }
 }

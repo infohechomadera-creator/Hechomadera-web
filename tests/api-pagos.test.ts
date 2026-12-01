@@ -20,7 +20,9 @@ vi.mock("@/lib/mercadopago", async (orig) => ({
 }));
 vi.mock("@/lib/integracion/salida", () => ({ enviarPendientes }));
 const vencerCobrosAbiertos = vi.fn(async () => undefined);
-vi.mock("@/lib/pagos/preferencia", () => ({ crearPreferencia, vencerCobrosAbiertos }));
+const vencerPreferencia = vi.fn(async () => true);
+const ordenGuardada = vi.hoisted(() => ({ preferencia: null as string | null }));
+vi.mock("@/lib/pagos/preferencia", () => ({ crearPreferencia, vencerCobrosAbiertos, vencerPreferencia }));
 vi.mock("@/lib/email-notifications", () => ({
   avisarPagoLead: vi.fn(async () => undefined),
   avisarPagoParaRevisar: vi.fn(async () => undefined),
@@ -45,7 +47,7 @@ vi.mock("@/lib/supabase/servidor", () => ({
         select: () => q,
         eq: () => q,
         is: () => q,
-        maybeSingle: async () => ({ data: null, error: null }),
+        maybeSingle: async () => ({ data: tabla === "ordenes" && ordenGuardada.preferencia ? { preferencia_id: ordenGuardada.preferencia } : null, error: null }),
         then: (r: (v: unknown) => unknown) => r({ data: null, error: null }),
       };
       return q;
@@ -322,5 +324,28 @@ describe("W7 · cobros a leads en pausa (nada de dinero real)", () => {
     expect((await POST(aviso({ type: "payment", data: { id: "556" } }))).status).toBe(200);
     await new Promise((r) => setTimeout(r, 0)); // el trabajo de after() termina después de responder
     expect(avisarPagoLead).toHaveBeenCalledWith({ leadId: "lead-1", tipo: "diseno", monto: 300000 });
+  });
+});
+
+describe("Doble cobro: al aprobarse un pago se vence su página de pago", () => {
+  it("pago aprobado → se vence la preferencia de esa orden en Mercado Pago", async () => {
+    const { procesarPagoMP } = await import("@/lib/pagos/procesar");
+    vencerPreferencia.mockClear();
+    ordenGuardada.preferencia = "pref-9";
+    pagoMP = { ok: true, payment: { id: 777, status: "approved", external_reference: "ord_abc_0123456789abcdef", transaction_amount: 1000, currency_id: "COP", live_mode: true } };
+    respuestaRpc = { data: { ok: true }, error: null };
+    await procesarPagoMP("777");
+    expect(vencerPreferencia).toHaveBeenCalledWith("pref-9", "ord_abc_0123456789abcdef");
+    ordenGuardada.preferencia = null;
+  });
+
+  it("pago pendiente o rechazado → la página sigue abierta para reintentar", async () => {
+    const { procesarPagoMP } = await import("@/lib/pagos/procesar");
+    vencerPreferencia.mockClear();
+    ordenGuardada.preferencia = "pref-9";
+    pagoMP = { ok: true, payment: { id: 778, status: "rejected", external_reference: "ord_abc_0123456789abcdef", transaction_amount: 1000, currency_id: "COP", live_mode: true } };
+    await procesarPagoMP("778");
+    expect(vencerPreferencia).not.toHaveBeenCalled();
+    ordenGuardada.preferencia = null;
   });
 });

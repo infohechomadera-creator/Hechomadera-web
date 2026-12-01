@@ -65,3 +65,11 @@ describe("Tope de prueba de cada cobro (pagos reales con la tarjeta de Alberto)"
     expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("El tope también frena el reuso de un cobro viejo", () => {
+  it("buscarOrdenAbierta no devuelve un cobro más alto que el tope (ni consulta la base)", async () => {
+    vi.stubEnv("COBRO_TOPE_COP", "");
+    const { buscarOrdenAbierta } = await import("@/lib/pagos/ordenes");
+    expect(await buscarOrdenAbierta("lead-1", "diseno", 150_000)).toBeNull();
+  });
+});

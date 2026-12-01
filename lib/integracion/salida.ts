@@ -99,7 +99,8 @@ export const YA_NO_EXISTE = "Operflow ya no tiene este proyecto: se borró a ped
 
 /** Qué hacer con la respuesta de Operflow (contrato O3/O6). */
 /** El primer motivo que trae Operflow en `errores` (texto corto y sin saltos), o null. */
-export function motivoOperflow(json: Record<string, unknown>): string | null {
+export function motivoOperflow(json: Record<string, unknown> | null): string | null {
+  if (!json || typeof json !== "object") return null;
   const errores = json.errores;
   const primero = Array.isArray(errores) ? (errores[0] as { mensaje?: unknown } | undefined) : undefined;
   return typeof primero?.mensaje === "string" ? primero.mensaje.replace(/\s+/g, " ").trim().slice(0, 160) || null : null;

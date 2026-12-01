@@ -8,6 +8,7 @@ import { CIUDADES_ACTIVAS, type CiudadActiva, type Producto } from "@/lib/precio
 import { siguienteCobro, sumarPagado, type SiguienteCobro, type TipoCobro } from "./calcular";
 import { buscarOrdenAbierta, borrarOrdenSinPago, crearOrdenId, guardarOrdenNueva, ponerPreferencia } from "./ordenes";
 import { crearPreferencia } from "./preferencia";
+import { cobroPermitido } from "./tope";
 
 export const TOKEN = /^[0-9a-f]{64}$/;
 
@@ -119,12 +120,14 @@ export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
   if (!info) return { ok: false, status: 404, error: "Este enlace de pago no existe." };
   if (!info.cobro.ok) return { ok: false, status: 409, error: "No hay un pago pendiente en este enlace." };
   const { tipo, monto } = info.cobro;
+  const items = [{ title: tituloCobro(tipo, info.producto), quantity: 1, unit_price: monto, currency_id: "COP" as const }];
+  // El tope se revisa también antes de reusar un cobro abierto (pudo crearse antes del tope).
+  if (!cobroPermitido(items).ok) return { ok: false, status: 403, error: "Cobro bloqueado: supera el tope de prueba." };
 
   const abierta = await buscarOrdenAbierta(info.leadId, tipo, monto);
   if (abierta) return { ok: true, url: abierta.url };
 
   const id = crearOrdenId();
-  const items = [{ title: tituloCobro(tipo, info.producto), quantity: 1, unit_price: monto, currency_id: "COP" as const }];
   if (!(await guardarOrdenNueva({ id, tipo, lead_id: info.leadId, referencia: null, items }))) {
     return { ok: false, status: 500, error: "No pudimos preparar el pago. Intenta de nuevo." };
   }
