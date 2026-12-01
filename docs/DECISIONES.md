@@ -256,3 +256,13 @@
 - El control anti-secretos (`revisar-secretos.sh`) bloquea `git push` de la rama: la migración W8 lleva `grant … to` + el nombre del rol del servidor de Supabase, que es un nombre de rol y no una llave (falso positivo). Claude no se salta el control ni lo modifica.
 - Auditor (2026-11-30): en `9ed35a7` se borró `components/business/ProjectEstimator.tsx`, la calculadora vieja de `/proyectos`, porque ese botón ahora lleva al configurador y el archivo quedó sin uso. Se recupera con `git show 9ed35a7^:components/business/ProjectEstimator.tsx`.
 - Vista previa W8 (2026-11-30): Alberto subió la rama él mismo (`a405a56`) por el bloqueo del control anti-secretos. El despliegue quedó listo y los registros, sin errores. La ficha del lead y la página real del cliente quedan por revisar con la sesión de gerencia de Alberto: Claude no escribe contraseñas.
+
+## 2026-12-01 · Variables de Operflow: de Production a Preview
+- Se encontró que `OPERFLOW_URL`, `OPERFLOW_API_KEY`, `OPERFLOW_WEBHOOK_SECRET` y `CRON_SECRET` se crearon el 2026-11-30 **solo en Production**. Producción todavía corre el código de W7, que sigue el contrato viejo, y comparte la base con la vista previa.
+- Decisión de Alberto (2026-12-01): pasarlas a Preview, como dice el plan de W8. Motivo: probar con el código nuevo sin que producción envíe ni reciba en el formato viejo.
+- Revisado en Supabase el 2026-12-01 a las 14:41 UTC: no se envió nada. A, C y C siguen pendientes con 0 intentos y hay 0 avisos.
+
+| Servicio | Qué se hizo | Cómo revertir |
+| --- | --- | --- |
+| Vercel hechomadera-web | `OPERFLOW_API_KEY`, `OPERFLOW_WEBHOOK_SECRET` y `CRON_SECRET` pasaron de Production a **Preview** (todas las ramas de vista previa). No se cambió ningún valor. `OPERFLOW_URL` sigue en Production, porque editarla pide un código por correo; sin la clave, producción no envía nada (`SIN_CONEXION`) | En cada variable: Edit → Environments → volver a marcar Production |
+| Vercel (pendiente, lo hace Alberto) | Volver a desplegar producción y la vista previa para que tomen el cambio. Vercel pide un código por correo y Claude no lo usa. Hasta entonces el despliegue de producción conserva las claves; la tarea diaria corre a las 13:00 UTC | — |
