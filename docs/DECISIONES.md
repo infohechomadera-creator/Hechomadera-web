@@ -271,3 +271,8 @@
   - Lo que hay: la dirección de la web es la de la vista previa, y las páginas de fotos ya incluyen `seazgghpynhflxvrjpee.supabase.co`. El diario tenía mal el formato: Operflow pide el sitio sin ruta.
   - **Los avisos están apagados porque falta el secreto** (se borró al cambiar la dirección). El `OPERFLOW_WEBHOOK_SECRET` de Vercel ya no sirve.
   - Hay dos claves sin usar: `opf_c486…`, del 30-nov, y `opf_6bdd…`, del 1-dic. Ninguna dice que sirva para leer precios.
+
+## 2026-12-01 · Una sola sesión orquestadora para la conexión final web ↔ Operflow
+- Decisión de Alberto (en el chat, 2026-12-01): la finalización de la conexión y los últimos detalles de **las dos** (Hechomadera-web y Operflow) se trabajan en **una sola sesión orquestadora** que ve las dos carpetas y las dos plataformas. Motivo: con sesiones separadas cada una hacía cosas distintas.
+- El contrato (`docs/CONTRATO-INTEGRACION.md`, cuya fuente es la de Operflow) sigue siendo el idioma común. Cada repositorio conserva sus reglas, ramas, secretos y servicios. No se copia código de uno a otro, y nada pasa a `main` sin el visto bueno de Alberto.
+- Cómo revertir: volver a sesiones separadas; la regla de perímetro de `CLAUDE.md` vuelve a regir sola.
