@@ -15,16 +15,14 @@
 - Vista previa: https://hechomadera-web-git-w1-dce765-infohechomadera-creators-projects.vercel.app
 
 ## Siguiente paso exacto (lo hace Alberto)
-0. **Urgente, antes del 2-dic a las 13:00 UTC:** en Vercel, hacer "Redeploy" de producción y de la vista previa `w1-w2-base`. Vercel pide un código por correo.
-   - Las claves de Operflow ya están solo en Preview (2026-12-01), pero el despliegue de producción todavía las tiene. Hasta hoy no se ha enviado nada.
-   - Pasar también `OPERFLOW_URL` a Preview (Edit → Environments). Pide el mismo código.
 1. Con su sesión de gerencia en la vista previa, revisar la ficha del ensayo `521787A3` y su página de cliente (enlace desde la ficha). Claude no pudo porque no escribe contraseñas.
 2. Cerrar la pestaña vacía del SQL Editor de Supabase en Chrome y elegir "descartar".
-3. **Conectar Operflow en Preview:** pasos 1 a 6 de "Pasos para conectar con Operflow en Preview" en `docs/hitos/hito-8.md`.
-   - Clave y secreto directo a Vercel, solo en Preview.
-   - `CRON_SECRET`.
-   - Protección de Preview.
-   - Probar con `521787A3` **antes del 24-dic**.
+3. **Conectar Operflow en Preview.** En Vercel ya está todo (2026-12-01):
+   - Las 4 variables están solo en Preview, con su Redeploy hecho.
+   - La protección está apagada.
+   - Producción ya no tiene las claves.
+   - Falta en Operflow: que la dirección de la web sea la de la vista previa y que esté permitida la página de fotos (paso 1 del diario).
+   - Después, probar con `521787A3` **antes del 24-dic**.
 4. Llevar `docs/propuesta-mensaje-F.md` a la sesión de Operflow, que debe aceptarlo antes de encender F.
 5. Si todo sale bien, dar el visto bueno para pasar W8 a `main` y repetir la conexión en Production.
 
