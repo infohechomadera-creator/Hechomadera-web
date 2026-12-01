@@ -277,3 +277,8 @@
 - El contrato (`docs/CONTRATO-INTEGRACION.md`, cuya fuente es la de Operflow) sigue siendo el idioma común. Cada repositorio conserva sus reglas, ramas, secretos y servicios. No se copia código de uno a otro, y nada pasa a `main` sin el visto bueno de Alberto.
 - Cómo revertir: volver a sesiones separadas; la regla de perímetro de `CLAUDE.md` vuelve a regir sola.
 - 2026-12-01: Claude, en Operflow → Equipo (sesión de Alberto en Chrome, con su permiso), revocó las claves sin usar `opf_6bdd…` y `opf_c486…`. No se puede deshacer; se crea otra si hace falta. La clave nueva y el secreto los crea y pega Alberto en Vercel (solo Preview).
+- 2026-12-01, conexión en la vista previa:
+  - Alberto creó en Operflow la clave nueva (`opf_1e3c…`, "sirve para leer precios") y el secreto de avisos, y los pegó en Vercel (solo Preview).
+  - Sus dos Redeploy salieron con el código de W7 (eran Redeploy de un despliegue de `main` hacia Preview). No dañan nada: Operflow no los llama.
+  - Claude hizo en Vercel el Redeploy correcto del despliegue `081ea43` de `w1-w2-base` (Preview, sin caché). Para revertir: Instant Rollback o Redeploy del anterior.
+  - Prueba con `521787A3` ("Reenviar a Operflow"): A enviado (2 intentos; el primero dio 401 con la clave vieja) y los dos C enviados. En Operflow quedó el proyecto `5d9aeb71…` con la foto copiada y los 3 pagos (diseño, anticipo y saldo). Los avisos B llegaron solos y la ficha muestra "Contrato · en curso". Uno llegó fuera de orden y se ignoró, como manda el contrato. Registros de Vercel (Preview): 0 errores y 0 advertencias.
