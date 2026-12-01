@@ -101,8 +101,13 @@ describe("pago a mano y valor final: solo gerencia", () => {
     expect(e.rpc).toHaveLength(0);
   });
 
-  it("valor final: solo números enteros razonables", async () => {
+  it("valor final: solo números enteros razonables (sin tope de prueba, mínimo 100.000)", async () => {
+    vi.stubEnv("COBRO_TOPE_COP", "sin_tope");
     for (const v of [0, 99_999, 1.5, Number.NaN]) expect(await ponerValorFinal(LEAD, v, false, "acordado")).toMatchObject({ ok: false });
+    expect(e.rpc).toHaveLength(0);
+    vi.unstubAllEnvs();
+    // Con el tope de prueba ($1.000 por cobro) se permiten valores pequeños, pero no 0 ni decimales.
+    for (const v of [0, 1.5, Number.NaN]) expect(await ponerValorFinal(LEAD, v, false, "acordado")).toMatchObject({ ok: false });
     expect(e.rpc).toHaveLength(0);
     expect(await ponerValorFinal(LEAD, 18_500_000, true, "  medidas finales  ")).toEqual({ ok: true });
     expect(e.rpc[0]).toMatchObject({ fn: "poner_valor_final", args: { p_valor: 18_500_000, p_medido: true, p_autor: UID, p_motivo: "medidas finales" } });

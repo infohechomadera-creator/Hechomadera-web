@@ -14,6 +14,7 @@ import { leerCobroLead } from "@/lib/pagos/lead";
 import { crearOrdenId } from "@/lib/pagos/ordenes";
 import { cobrosLeadsActivos } from "@/lib/pagos/procesar";
 import { vencerCobrosAbiertos } from "@/lib/pagos/preferencia";
+import { topeCobroCOP } from "@/lib/pagos/tope";
 import { avisarClienteOperflow, avisarGerenciaOperflow, avisarPagoLead, type AvisoCliente } from "@/lib/email-notifications";
 import { avisoPermitido } from "@/lib/integracion/avisos-cliente";
 import { dentroDelLimite } from "@/lib/limite";
@@ -162,8 +163,10 @@ export async function marcarPagoManual(leadId: string, nota: string, montoVisto:
  */
 export async function ponerValorFinal(leadId: string, valor: number, medido: boolean, motivo: string): Promise<Resultado> {
   if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
-  if (!Number.isSafeInteger(valor) || valor < 100_000 || valor > 10_000_000_000) {
-    return { ok: false, error: "Escribe un valor en pesos, sin puntos ni comas (mínimo 100.000)." };
+  // Con el tope de prueba puesto (pagos reales de $1.000 o menos) se permiten valores pequeños.
+  const minimo = topeCobroCOP() === null ? 100_000 : 1;
+  if (!Number.isSafeInteger(valor) || valor < minimo || valor > 10_000_000_000) {
+    return { ok: false, error: `Escribe un valor en pesos, sin puntos ni comas (mínimo ${minimo.toLocaleString("es-CO")}).` };
   }
   const limpio = typeof motivo === "string" ? motivo.trim() : "";
   if (limpio.length < 3 || limpio.length > 300) return { ok: false, error: "Escribe el motivo del cambio (3 a 300 caracteres)." };

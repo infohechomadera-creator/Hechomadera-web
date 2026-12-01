@@ -3,6 +3,7 @@
  * El monto siempre viene de una orden ya guardada, calculada en el servidor.
  */
 import type { ItemOrden } from "./ordenes";
+import { cobroPermitido } from "./tope";
 
 /**
  * Dirección pública de este despliegue. En una vista previa de Vercel se usa la de la rama,
@@ -35,6 +36,16 @@ export async function crearPreferencia(args: {
   /** A dónde vuelve el cliente (sin dominio). Por defecto, /pago/resultado. */
   rutaRegreso?: string;
 }): Promise<ResultadoPreferencia> {
+  // Tope de prueba con tarjeta real (lib/pagos/tope.ts): se revisa antes que todo y no se crea el cobro.
+  const permitido = cobroPermitido(args.items);
+  if (!permitido.ok) {
+    console.error("[preferencia] cobro bloqueado por el tope", permitido.tope);
+    return {
+      ok: false,
+      status: 403,
+      error: permitido.tope === null ? "El cobro tiene un valor inválido." : `Cobro bloqueado: supera el tope de prueba de $${permitido.tope.toLocaleString("es-CO")}.`,
+    };
+  }
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!token) return { ok: false, status: 503, error: "Los pagos no están configurados todavía." };
 
