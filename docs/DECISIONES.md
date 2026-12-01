@@ -276,3 +276,4 @@
 - Decisión de Alberto (en el chat, 2026-12-01): la finalización de la conexión y los últimos detalles de **las dos** (Hechomadera-web y Operflow) se trabajan en **una sola sesión orquestadora** que ve las dos carpetas y las dos plataformas. Motivo: con sesiones separadas cada una hacía cosas distintas.
 - El contrato (`docs/CONTRATO-INTEGRACION.md`, cuya fuente es la de Operflow) sigue siendo el idioma común. Cada repositorio conserva sus reglas, ramas, secretos y servicios. No se copia código de uno a otro, y nada pasa a `main` sin el visto bueno de Alberto.
 - Cómo revertir: volver a sesiones separadas; la regla de perímetro de `CLAUDE.md` vuelve a regir sola.
+- 2026-12-01: Claude, en Operflow → Equipo (sesión de Alberto en Chrome, con su permiso), revocó las claves sin usar `opf_6bdd…` y `opf_c486…`. No se puede deshacer; se crea otra si hace falta. La clave nueva y el secreto los crea y pega Alberto en Vercel (solo Preview).
