@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { dentroDelLimite, ipDe } from "@/lib/limite";
 
 export const runtime = "nodejs";
+
+/** Mensajes de contacto por conexión: 5 por hora (W8: antes no tenía tope). */
+const LIMITE_CONTACTO_HORA = 5;
 
 type Body = {
   name: string;
@@ -25,6 +29,9 @@ function isValidEmail(email: string) {
  * (puede ser infohechomadera@gmail.com). reply_to = email del visitante para responderle.
  */
 export async function POST(request: Request) {
+  if (!(await dentroDelLimite(`contacto:${ipDe(request)}`, LIMITE_CONTACTO_HORA, 3600))) {
+    return NextResponse.json({ error: "Ya recibimos varios mensajes desde tu conexión. Intenta más tarde o escríbenos por WhatsApp." }, { status: 429 });
+  }
   let json: Body;
   try {
     json = (await request.json()) as Body;

@@ -24,6 +24,7 @@ function consulta(tabla: string) {
       (filtros.push((f) => (c.includes(".") ? (f[c.split(".")[0]] as Fila | undefined)?.[c.split(".")[1]] : f[c]) === v), q),
     lte: (c: string, v: string) => (filtros.push((f) => String(f[c]) <= v), q),
     in: (c: string, v: unknown[]) => (filtros.push((f) => v.includes(f[c])), q),
+    neq: (c: string, v: unknown) => (filtros.push((f) => f[c] !== v), q),
     update: (c: Fila) => ((cambios = c), q),
     insert: (f: Fila) => ((nueva = f), q),
     maybeSingle: async () => ({ data: correr().data?.[0] ?? null, error: null }),
@@ -49,13 +50,15 @@ function consulta(tabla: string) {
 vi.mock("@/lib/supabase/servidor", () => ({
   clienteSistema: () => ({
     from: consulta,
-    storage: { from: () => ({ createSignedUrls: async () => ({ data: [], error: null }) }) },
+    storage: { from: () => ({ createSignedUrls: async (_r: string[], seg: number) => ((vidaFotos.seg = seg), { data: [{ signedUrl: "https://x.supabase.co/f" }], error: null }) }) },
   }),
 }));
 vi.mock("@/lib/integracion/operflow", () => ({ registrarEvento: async () => undefined }));
 
 const LEAD = "20000000-0000-4000-a000-00000000000a";
 let llamadas: string[] = [];
+const vidaFotos = { seg: 0 };
+let responder: (() => Response) | null = null;
 let alResponder: (() => void) | null = null;
 
 beforeEach(() => {
@@ -66,13 +69,14 @@ beforeEach(() => {
   tablas.mensajes_operflow = [{ id: 1, lead_id: LEAD, mensaje: "A", pago_id: null, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } }];
   llamadas = [];
   alResponder = null;
+  responder = null;
   vi.stubEnv("OPERFLOW_URL", "https://operflow.test");
   vi.stubEnv("OPERFLOW_API_KEY", "clave");
   vi.stubGlobal("fetch", async (url: string) => {
     llamadas.push(url);
     await new Promise((r) => setTimeout(r, 5));
     alResponder?.();
-    return new Response(JSON.stringify({ proyecto_id: "p-1" }), { status: 201 });
+    return responder?.() ?? new Response(JSON.stringify({ proyecto_id: "p-1" }), { status: 201 });
   });
 });
 afterEach(() => {
@@ -152,5 +156,136 @@ describe("tercer refuerzo de la bandeja", () => {
     await enviarPendientes({ leadId: LEAD });
     expect(llamadas).toHaveLength(0);
     expect(tablas.mensajes_operflow[0].estado).toBe("pendiente");
+  });
+});
+
+describe("W8 · contrato O7 en la bandeja", () => {
+  const E = (estado = "pendiente") => ({ id: 3, lead_id: LEAD, mensaje: "E", pago_id: null, estado, intentos: 0, respuesta_http: null, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } });
+
+  it("las fotos van con enlaces de al menos 7 días", async () => {
+    tablas.leads[0].archivos = [{ ruta: `${LEAD}/foto.jpg` }];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(vidaFotos.seg).toBeGreaterThanOrEqual(7 * 24 * 3600);
+  });
+
+  it("410 = el proyecto ya no existe en Operflow: se cancela sin reintentos y queda en el historial", async () => {
+    responder = () => new Response(JSON.stringify({ error: "eliminado" }), { status: 410 });
+    const { enviarPendientes, YA_NO_EXISTE } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(tablas.mensajes_operflow[0]).toMatchObject({ estado: "cancelado", ultimo_error: YA_NO_EXISTE, respuesta_http: 410 });
+    expect(tablas.actividades.at(-1)).toMatchObject({ detalle: YA_NO_EXISTE });
+    // El botón "Reenviar" no lo revive (solo reintenta los fallidos).
+    await enviarPendientes({ leadId: LEAD, forzar: true });
+    expect(llamadas).toHaveLength(1);
+  });
+
+  it("409 y 413 fallan de una vez; 429 y 5xx se reintentan", async () => {
+    const { decidir } = await import("@/lib/integracion/salida");
+    expect(decidir(409, 0).estado).toBe("fallido");
+    expect(decidir(413, 0).estado).toBe("fallido");
+    expect(decidir(429, 0).estado).toBe("pendiente");
+    expect(decidir(503, 0).estado).toBe("pendiente");
+  });
+
+  it("E: guarda el enlace al render que devuelve Operflow al archivar", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, E()];
+    responder = () => new Response(JSON.stringify({ proyecto_id: "p-1", archivado: true, url_render: "https://operflow.test/r/1" }), { status: 200 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(tablas.leads[0].operflow_url_render).toBe("https://operflow.test/r/1");
+    expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/archivó el proyecto en la biblioteca; ya está el enlace al render/);
+  });
+
+  it("E: si Operflow no lo archiva (ya terminado) se anota y no se guarda un render inseguro", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, E()];
+    responder = () => new Response(JSON.stringify({ archivado: false, url_render: "http://inseguro.test/r" }), { status: 200 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(tablas.leads[0].operflow_url_render).toBeUndefined();
+    expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/no archivó/);
+  });
+
+  const F = () => ({
+    id: 4, lead_id: LEAD, mensaje: "F", pago_id: null, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true },
+    cuerpo: { tipo: "final", valor: 21000000, moneda: "COP", motivo: "Descuento", fecha: "2026-12-01T15:00:00Z" },
+  });
+
+  it("F (valor corregido, contrato v0.2) sale a /valor con su referencia única", async () => {
+    const { MENSAJE_F_ACTIVO, enviarPendientes } = await import("@/lib/integracion/salida");
+    expect(MENSAJE_F_ACTIVO).toBe(true);
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, F()];
+    responder = () => new Response(JSON.stringify({ valor_id: "v-1", proyecto_id: "p-1" }), { status: 201 });
+    const r = await enviarPendientes({ leadId: LEAD, forzar: true });
+    expect(llamadas).toEqual([`https://operflow.test/api/v1/proyectos/lead_${LEAD}/valor`]);
+    expect(r.enviados).toBe(1);
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "enviado", ultimo_error: null });
+    expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/valor corregido a mano/);
+  });
+
+  it("F: un 409 queda fallido con el motivo que da Operflow", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, F()];
+    responder = () =>
+      new Response(JSON.stringify({ error: "Conflicto", errores: [{ campo: "proyecto", mensaje: "Operflow aún no tiene una propuesta de este proyecto" }] }), { status: 409 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD, forzar: true });
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "fallido", respuesta_http: 409 });
+    expect(String(tablas.mensajes_operflow[1].ultimo_error)).toMatch(/no aplicó el valor corregido \(409\): Operflow aún no tiene una propuesta/);
+  });
+
+  it("decidir: el 409 de un pago (C) sigue explicando la referencia repetida", async () => {
+    const { decidir, motivoOperflow } = await import("@/lib/integracion/salida");
+    expect(decidir(409, 0, "C").error).toMatch(/referencia de pago/);
+    expect(decidir(409, 0, "F", null).error).toMatch(/revisar en Operflow/);
+    expect(motivoOperflow({ errores: [{ mensaje: " a\n b " }] })).toBe("a b");
+    expect(motivoOperflow({})).toBeNull();
+  });
+});
+
+describe("W8 · arreglos del validador en la bandeja", () => {
+  const LEAD2 = "20000000-0000-4000-a000-00000000000b";
+  const fila = (id: number, lead: string, mensaje: string, estado = "pendiente", extra: Fila = {}) => ({
+    id, lead_id: lead, mensaje, pago_id: mensaje === "C" ? id : null, estado, intentos: 0, respuesta_http: null, proximo_intento_at: "2000-01-01", leads: { es_prueba: true }, ...extra,
+  });
+
+  it("los C que esperan un A fallido no tapan la bandeja: el A de otro lead sale en la siguiente corrida", async () => {
+    tablas.leads.push({ ...tablas.leads[0], id: LEAD2 });
+    tablas.pagos = [];
+    tablas.mensajes_operflow = [
+      fila(1, LEAD, "A", "fallido", { respuesta_http: 500 }),
+      fila(2, LEAD, "C"), fila(3, LEAD, "C"), fila(4, LEAD, "C"),
+      fila(5, LEAD2, "A"),
+    ];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ limite: 3 });
+    expect(llamadas).toHaveLength(0);
+    await enviarPendientes({ limite: 3 });
+    expect(llamadas).toEqual(["https://operflow.test/api/v1/proyectos"]);
+    expect(tablas.mensajes_operflow.find((m) => m.id === 5)).toMatchObject({ estado: "enviado" });
+  });
+
+  it("un C cuyo A quedó cancelado se cancela y no vuelve a la fila", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "cancelado"), fila(2, LEAD, "C")];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes();
+    expect(tablas.mensajes_operflow[1].estado).toBe("cancelado");
+  });
+
+  it("410 cancela también lo demás pendiente de ese lead", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "enviado"), fila(2, LEAD, "C"), fila(3, LEAD, "C", "fallido")];
+    tablas.pagos = [{ id: 2, tipo: "anticipo", monto: 1, mp_pago_id: 7, orden_id: "o", pagado_at: "2026-11-30T00:00:00Z" }];
+    responder = () => new Response("{}", { status: 410 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ limite: 1 });
+    expect(tablas.mensajes_operflow.map((m) => m.estado)).toEqual(["enviado", "cancelado", "cancelado"]);
+  });
+
+  it("E: guarda también el vencimiento del render (90 días)", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "enviado"), fila(3, LEAD, "E")];
+    responder = () => new Response(JSON.stringify({ archivado: true, url_render: "https://operflow.test/r/2" }), { status: 200 });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes();
+    const dias = (Date.parse(String(tablas.leads[0].operflow_render_vence_en)) - Date.now()) / 86_400_000;
+    expect(Math.round(dias)).toBe(90);
   });
 });

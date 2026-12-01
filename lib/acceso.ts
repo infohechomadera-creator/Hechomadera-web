@@ -9,7 +9,8 @@ export type Rol = "gerencia" | "asesor";
 
 export type Decision = "permitir" | "ir_a_login" | "ir_a_leads" | "sin_permiso" | "no_autorizado_api";
 
-const PUBLICAS = new Set(["/admin/login"]);
+// /admin/clave: el asesor invitado pone su contraseña con el enlace del correo (aún sin sesión).
+const PUBLICAS = new Set(["/admin/login", "/admin/clave"]);
 
 export function zonaProtegida(ruta: string): boolean {
   return ruta.startsWith("/admin") || ruta.startsWith("/api/admin") || ruta === "/pago/prueba";

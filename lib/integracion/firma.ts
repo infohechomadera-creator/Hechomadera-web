@@ -1,6 +1,6 @@
 /**
- * Firma de los avisos de Operflow a la web (mensaje B). Formato PROPUESTO por la web (por
- * confirmar en el contrato del lado de Operflow):
+ * Firma de los avisos de Operflow a la web (mensaje B). Formato propuesto por la web y confirmado
+ * en el contrato de Operflow (O6, 2026-11-26):
  *   encabezado  X-Operflow-Firma: t=<segundos unix>,v1=<hex de HMAC-SHA256>
  *   firmado     `${t}.${cuerpo exacto}` con el secreto OPERFLOW_WEBHOOK_SECRET
  * Se rechaza si falta, si no cuadra o si tiene más de 5 minutos (evita reenvíos viejos).

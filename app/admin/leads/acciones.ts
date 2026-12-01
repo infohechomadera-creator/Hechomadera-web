@@ -14,7 +14,10 @@ import { leerCobroLead } from "@/lib/pagos/lead";
 import { crearOrdenId } from "@/lib/pagos/ordenes";
 import { cobrosLeadsActivos } from "@/lib/pagos/procesar";
 import { vencerCobrosAbiertos } from "@/lib/pagos/preferencia";
-import { avisarPagoLead } from "@/lib/email-notifications";
+import { topeCobroCOP } from "@/lib/pagos/tope";
+import { avisarClienteOperflow, avisarGerenciaOperflow, avisarPagoLead, type AvisoCliente } from "@/lib/email-notifications";
+import { avisoPermitido } from "@/lib/integracion/avisos-cliente";
+import { dentroDelLimite } from "@/lib/limite";
 import { ESTADOS_A_MANO, UUID, esEstadoAMano, validarNota, validarProximoContacto } from "@/lib/leads";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
@@ -153,28 +156,39 @@ export async function marcarPagoManual(leadId: string, nota: string, montoVisto:
   return { ok: true };
 }
 
-/** Solo gerencia: valor final de la propuesta (o, ya pagado el anticipo, el valor con medidas confirmadas). */
-export async function ponerValorFinal(leadId: string, valor: number, medido: boolean): Promise<Resultado> {
+/**
+ * Solo gerencia (decisión de Alberto 2026-11-30): valor final de la propuesta (o, ya pagado el anticipo,
+ * el valor con medidas confirmadas), con motivo. Si el proyecto ya está en Operflow, la base deja el
+ * mensaje F para avisarle (contrato v0.2) y se envía de una vez.
+ */
+export async function ponerValorFinal(leadId: string, valor: number, medido: boolean, motivo: string): Promise<Resultado> {
   if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
-  if (!Number.isSafeInteger(valor) || valor < 100_000 || valor > 10_000_000_000) {
-    return { ok: false, error: "Escribe un valor en pesos, sin puntos ni comas (mínimo 100.000)." };
+  // Con el tope de prueba puesto (pagos reales de $1.000 o menos) se permiten valores pequeños.
+  const minimo = topeCobroCOP() === null ? 100_000 : 1;
+  if (!Number.isSafeInteger(valor) || valor < minimo || valor > 10_000_000_000) {
+    return { ok: false, error: `Escribe un valor en pesos, sin puntos ni comas (mínimo ${minimo.toLocaleString("es-CO")}).` };
   }
+  const limpio = typeof motivo === "string" ? motivo.trim() : "";
+  if (limpio.length < 3 || limpio.length > 300) return { ok: false, error: "Escribe el motivo del cambio (3 a 300 caracteres)." };
   const s = await conSesion();
   if (!s) return SESION_VENCIDA;
   if (s.rol !== "gerencia") return { ok: false, error: "Solo gerencia pone el valor final." };
   if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
-  const r = await llamarBase("poner_valor_final", { p_lead: leadId, p_valor: valor, p_medido: medido === true, p_autor: s.uid });
-  if (r.ok) refrescar(leadId);
+  const r = await llamarBase("poner_valor_final", { p_lead: leadId, p_valor: valor, p_medido: medido === true, p_autor: s.uid, p_motivo: limpio });
+  if (r.ok) {
+    await enviarPendientes({ leadId });
+    refrescar(leadId);
+  }
   return r.ok ? { ok: true } : r;
 }
 
 /**
- * Asesor del lead o gerencia: el cliente no aprobó el diseño. Ya se le entregó el render.
- * Se borran sus fotos (cubeta), sus datos personales y notas; se conservan los pagos; Operflow borra lo suyo (E).
+ * Asesor del lead o gerencia: el cliente no aprobó el diseño (contrato O7, decisión 2026-11-26).
+ * Ya NO se borra nada: cambia el estado, se cierran los cobros abiertos y se pide a Operflow archivar
+ * el proyecto (E), que devuelve el enlace al render para enviárselo al cliente.
  */
-export async function noAprobo(leadId: string, renderEntregado: boolean): Promise<Resultado> {
+export async function noAprobo(leadId: string): Promise<Resultado> {
   if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
-  if (renderEntregado !== true) return { ok: false, error: "Primero entrega el render al cliente y marca la casilla." };
   const s = await conSesion();
   if (!s) return SESION_VENCIDA;
   if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
@@ -182,18 +196,51 @@ export async function noAprobo(leadId: string, renderEntregado: boolean): Promis
   if (lead?.pago_estado !== "diseno" || !["diseno_pagado", "propuesta_enviada"].includes(lead.estado)) {
     return { ok: false, error: "'No aprobó' aplica solo cuando el cliente pagó el diseño y no ha pagado el anticipo." };
   }
-  await vencerCobrosAbiertos(leadId);
-  if (!(await borrarFotosDelCliente(leadId))) return { ok: false, error: "No se pudieron borrar las fotos. Intenta de nuevo." };
-  const r = await llamarBase("borrar_datos_cliente", { p_lead: leadId, p_autor: s.uid, p_motivo: "no_aprobo" });
+  await vencerCobrosAbiertos(leadId, { soloLead: true });
+  const r = await llamarBase("marcar_no_aprobo", { p_lead: leadId, p_autor: s.uid });
   if (!r.ok) return r;
+  const alertas = Array.isArray(r.datos?.alertas) ? (r.datos.alertas as string[]) : [];
+  if (alertas.length) await avisarGerenciaOperflow({ alertas, leadId }).catch(() => undefined);
   await enviarPendientes({ leadId });
   refrescar(leadId);
   return { ok: true };
 }
 
+const AVISOS: AvisoCliente[] = ["propuesta", "ajuste", "saldo_listo", "render"];
+
+/** Asesor del lead o gerencia: envía al correo del cliente la propuesta, el ajuste, el saldo o el render. */
+export async function enviarAvisoCliente(leadId: string, tipo: AvisoCliente): Promise<Resultado> {
+  if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
+  if (!AVISOS.includes(tipo)) return { ok: false, error: "Ese mensaje no existe." };
+  const s = await conSesion();
+  if (!s) return SESION_VENCIDA;
+  if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
+  if (tipo === "saldo_listo" && !cobrosLeadsActivos()) return { ok: false, error: "Los cobros en línea están en pausa." };
+  // La pantalla solo muestra lo que aplica, pero se vuelve a revisar aquí con los datos del servidor.
+  if (!(await avisoPermitido(leadId, tipo))) return { ok: false, error: "Ese mensaje no aplica hoy a este cliente." };
+  if (!(await dentroDelLimite(`aviso-cliente:${leadId}`, 5, 3600))) {
+    return { ok: false, error: "Ya se le enviaron varios correos a este cliente en la última hora. Intenta más tarde." };
+  }
+  const enviado = await avisarClienteOperflow({ tipo, leadId }).catch(() => false);
+  if (!enviado) return { ok: false, error: "No se pudo enviar: el cliente no dejó correo o todavía no hay qué enviarle." };
+  await clienteSistema()
+    .from("actividades")
+    .insert({ lead_id: leadId, autor_id: s.uid, tipo: "operflow", detalle: `Se le envió al cliente por correo: ${ETIQUETA_AVISO[tipo]}` });
+  refrescar(leadId);
+  return { ok: true };
+}
+
+const ETIQUETA_AVISO: Record<AvisoCliente, string> = {
+  propuesta: "la propuesta",
+  ajuste: "el valor con medidas para que responda",
+  saldo_listo: "el saldo listo para pagar",
+  render: "el render",
+};
+
 /**
- * Solo gerencia: borra los datos del cliente. Si nunca pagó, se borra todo (también fotos);
- * si pagó, se borran los datos personales y se conservan los pagos (lo que pide la ley).
+ * Solo gerencia, a pedido del cliente (Ley 1581): borra los datos del cliente. Si nunca pagó, se borra todo
+ * (también fotos); si pagó, se borran los datos personales y se conservan los pagos (lo que pide la ley).
+ * No se avisa a Operflow (contrato O7): gerencia lo borra también allá, a mano (biblioteca → ELIMINAR).
  */
 export async function borrarCliente(leadId: string, confirmacion: string): Promise<Resultado & { borrado?: boolean }> {
   if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
@@ -207,7 +254,6 @@ export async function borrarCliente(leadId: string, confirmacion: string): Promi
   const r = await llamarBase("borrar_datos_cliente", { p_lead: leadId, p_autor: s.uid, p_motivo: "borrar" });
   if (!r.ok) return r;
   const borrado = r.datos?.resultado === "borrado";
-  if (!borrado) await enviarPendientes({ leadId });
   revalidatePath("/admin/leads");
   if (!borrado) revalidatePath(`/admin/leads/${leadId}`);
   return { ok: true, borrado };

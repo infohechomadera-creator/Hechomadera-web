@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   borrarCliente,
+  enviarAvisoCliente,
   marcarPagoManual,
   noAprobo,
   ponerValorFinal,
@@ -12,6 +13,23 @@ import {
   type Resultado,
 } from "@/app/admin/leads/acciones";
 import { pesos } from "@/lib/leads";
+import type { AvisoPanel } from "@/lib/integracion/avisos-cliente";
+
+export type DatosOperflow = {
+  proyectoId: string | null;
+  etapa: string | null;
+  /** Estado de la etapa: pendiente, en_curso o terminada. */
+  etapaEstado: string | null;
+  etapaOrden: number | null;
+  /** Estado del proyecto: en_curso, entregado, cancelado o no_aprobado. */
+  estado: string | null;
+  urlPropuesta: string | null;
+  propuestaVence: string | null;
+  anticipo: number | null;
+  urlRender: string | null;
+  renderVence: string | null;
+  ajuste: { estado: string; valor: number | null; url: string | null; vence: string | null } | null;
+};
 
 export type FilaPago = {
   id: number;
@@ -43,8 +61,10 @@ type Props = {
   valorFinal: number | null;
   valorMedido: number | null;
   pagos: FilaPago[];
-  operflow: { proyectoId: string | null; etapa: string | null; estado: string | null; urlPropuesta: string | null };
+  operflow: DatosOperflow;
   mensajes: FilaMensaje[];
+  /** Mensajes que el asesor puede enviarle al cliente (W8). */
+  avisos?: AvisoPanel[];
 };
 
 const TIPO: Record<string, string> = { diseno: "Diseño", anticipo: "Anticipo", saldo: "Saldo", tienda: "Tienda" };
@@ -55,7 +75,11 @@ const ESTADO_PAGO: Record<string, string> = {
   devuelto: "Devuelto",
   revisar: "Revisar",
 };
-const MENSAJE: Record<string, string> = { A: "Crear proyecto", C: "Pago registrado", E: "Borrar proyecto" };
+const MENSAJE: Record<string, string> = { A: "Crear proyecto", C: "Pago registrado", E: "Archivar (no aprobó)", F: "Valor corregido" };
+const ESTADO_PROYECTO: Record<string, string> = { en_curso: "en curso", entregado: "entregado", cancelado: "cancelado", no_aprobado: "archivado (no aprobó)" };
+const ESTADO_ETAPA: Record<string, string> = { pendiente: "pendiente", en_curso: "en curso", terminada: "terminada" };
+const fecha = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" }).format(new Date(iso)) : null;
 const ESTADO_MENSAJE: Record<string, string> = { pendiente: "Pendiente", enviado: "Enviado", fallido: "Falló", cancelado: "Cancelado" };
 
 const campo = "w-full border border-neutral-300 bg-paper px-3 py-2.5 text-sm text-ink outline-none focus:border-ink disabled:opacity-50";
@@ -72,7 +96,7 @@ export function PanelPagos(p: Props) {
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
   const [nota, setNota] = useState("");
   const [valor, setValor] = useState("");
-  const [render, setRender] = useState(false);
+  const [motivo, setMotivo] = useState("");
   const [confirmar, setConfirmar] = useState("");
   const [copiado, setCopiado] = useState(false);
 
@@ -94,11 +118,16 @@ export function PanelPagos(p: Props) {
 
   const medido = p.pagoEstado === "anticipo" || p.pagoEstado === "saldo";
   // Gerencia puede poner (o corregir) el valor mientras no se haya pagado lo que depende de él.
+  const cerradoOperflow = ["cancelado", "no_aprobado", "entregado"].includes(p.operflow.estado ?? "");
   const pideValor =
-    p.esGerencia && !p.datosBorrados && ((p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado)) || medido);
+    p.esGerencia &&
+    !p.datosBorrados &&
+    !cerradoOperflow &&
+    ((p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado)) || medido);
   const valorActual = medido ? p.valorMedido : p.valorFinal;
   const puedeNoAprobo = !p.datosBorrados && p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado);
-  const hayPendientes = p.mensajes.some((m) => m.estado === "pendiente" || m.estado === "fallido");
+  // El F en espera (aún no está en el contrato) no cuenta: "Reenviar" no lo puede mandar.
+  const hayPendientes = p.mensajes.some((m) => m.mensaje !== "F" && (m.estado === "pendiente" || m.estado === "fallido"));
 
   return (
     <section className="mt-10">
@@ -231,7 +260,12 @@ export function PanelPagos(p: Props) {
             const pregunta =
               `¿Confirmas ${medido ? "el valor con medidas confirmadas" : "el valor final de la propuesta"}: ${pesos(v)}?` +
               (valorActual ? `\n\nReemplaza ${pesos(valorActual)}. Un cobro abierto con el valor anterior ya no contará si el cliente lo paga.` : "");
-            if (window.confirm(pregunta)) hacer(() => ponerValorFinal(p.leadId, v, medido), "Valor guardado.", () => setValor(""));
+            if (window.confirm(pregunta)) {
+              hacer(() => ponerValorFinal(p.leadId, v, medido, motivo), "Valor guardado.", () => {
+                setValor("");
+                setMotivo("");
+              });
+            }
           }}
         >
           <label htmlFor="valor" className={rotulo}>
@@ -248,13 +282,22 @@ export function PanelPagos(p: Props) {
               disabled={guardando}
               onChange={(e) => setValor(e.target.value.replace(/\D/g, ""))}
             />
-            <button type="submit" className={boton} disabled={guardando || !valor}>
+            <button type="submit" className={boton} disabled={guardando || !valor || motivo.trim().length < 3}>
               Guardar
             </button>
           </div>
+          <input
+            aria-label="Motivo del cambio"
+            className={`mt-2 ${campo}`}
+            maxLength={300}
+            placeholder="Motivo (obligatorio). Ej: descuento acordado con el cliente"
+            value={motivo}
+            disabled={guardando}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
           <p className="mt-1 text-xs text-ink-muted">
-            {valor ? `${pesos(Number(valor))}. ` : ""}Mientras Operflow no esté conectado, lo escribe gerencia. Con esto se calcula{" "}
-            {medido ? "el saldo" : "el anticipo"}.
+            {valor ? `${pesos(Number(valor))}. ` : ""}Normalmente lo pone Operflow; aquí solo gerencia lo corrige a mano. Con esto se calcula{" "}
+            {medido ? "el saldo" : "el anticipo"}.{p.operflow.proyectoId ? " Operflow recibirá el aviso del cambio." : ""}
           </p>
         </form>
       )}
@@ -298,13 +341,42 @@ export function PanelPagos(p: Props) {
           <>
             <p>
               Proyecto: {p.operflow.proyectoId ?? "todavía no creado"}
-              {p.operflow.etapa ? ` · Etapa: ${p.operflow.etapa}` : ""}
-              {p.operflow.estado ? ` · ${p.operflow.estado}` : ""}
+              {p.operflow.estado ? ` · ${ESTADO_PROYECTO[p.operflow.estado] ?? p.operflow.estado}` : ""}
             </p>
-            {p.operflow.urlPropuesta && (
-              <a href={p.operflow.urlPropuesta} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block underline">
-                Ver propuesta
-              </a>
+            {p.operflow.etapa && (
+              <p className="mt-1">
+                Etapa{p.operflow.etapaOrden != null ? ` ${p.operflow.etapaOrden}` : ""}: {p.operflow.etapa}
+                {p.operflow.etapaEstado ? ` · ${ESTADO_ETAPA[p.operflow.etapaEstado] ?? p.operflow.etapaEstado}` : ""}
+              </p>
+            )}
+            {(p.operflow.urlPropuesta || p.operflow.anticipo != null) && (
+              <p className="mt-1">
+                Propuesta{p.operflow.anticipo != null ? ` · anticipo según Operflow ${pesos(p.operflow.anticipo)}` : ""}
+                {p.operflow.propuestaVence ? ` · vence el ${fecha(p.operflow.propuestaVence)}` : ""}
+                {p.operflow.urlPropuesta && (
+                  <>
+                    {" · "}
+                    <a href={p.operflow.urlPropuesta} target="_blank" rel="noopener noreferrer" className="underline">
+                      Ver propuesta
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+            {p.operflow.urlRender && (
+              <p className="mt-1">
+                <a href={p.operflow.urlRender} target="_blank" rel="noopener noreferrer" className="underline">
+                  Ver render
+                </a>
+                {p.operflow.renderVence ? ` · el enlace vence el ${fecha(p.operflow.renderVence)}` : ""}
+              </p>
+            )}
+            {p.operflow.ajuste && (
+              <p className="mt-1">
+                Valor con medidas: {pesos(p.operflow.ajuste.valor)} ·{" "}
+                {p.operflow.ajuste.estado === "aceptado" ? "aceptado por el cliente" : "esperando respuesta del cliente"}
+                {p.operflow.ajuste.estado !== "aceptado" && p.operflow.ajuste.vence ? ` (hasta el ${fecha(p.operflow.ajuste.vence)})` : ""}
+              </p>
             )}
             <ul className="mt-3 space-y-1 text-xs text-ink-muted">
               {p.mensajes.map((m) => (
@@ -331,23 +403,52 @@ export function PanelPagos(p: Props) {
         )}
       </div>
 
+      {p.avisos && p.avisos.length > 0 && (
+        <div className="mt-6 border border-neutral-200 bg-white p-4">
+          <p className={rotulo}>Enviar al cliente</p>
+          <ul className="mt-3 space-y-3">
+            {p.avisos.map((a) => (
+              <li key={a.tipo} className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                <span className="mr-2">{a.etiqueta}</span>
+                {a.whatsapp ? (
+                  <a href={a.whatsapp} target="_blank" rel="noopener noreferrer" className={botonSuave}>
+                    Enviar por WhatsApp
+                  </a>
+                ) : (
+                  <span className="text-xs text-ink-muted">Sin celular válido para WhatsApp</span>
+                )}
+                {a.correo ? (
+                  <button
+                    type="button"
+                    className={botonSuave}
+                    disabled={guardando}
+                    onClick={() => hacer(() => enviarAvisoCliente(p.leadId, a.tipo), "Correo enviado al cliente.")}
+                  >
+                    Enviar por correo
+                  </button>
+                ) : (
+                  <span className="text-xs text-ink-muted">El cliente no dejó correo</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {puedeNoAprobo && (
         <div className="mt-6 border border-neutral-200 bg-white p-4">
           <p className={rotulo}>El cliente no aprobó el diseño</p>
           <p className="mt-2 text-sm text-ink-muted">
-            Se borran sus datos personales, fotos y notas, aquí y en Operflow. Se conservan los pagos. El diseño no se devuelve.
+            El lead pasa a &quot;No aprobó&quot; y se cierran sus cobros. Sus datos se conservan. Operflow archiva el proyecto y manda el
+            enlace al render; cuando llegue, aparece aquí el botón para enviárselo al cliente. El diseño no se devuelve.
           </p>
-          <label className="mt-3 flex items-center gap-2 text-sm text-ink">
-            <input type="checkbox" checked={render} disabled={guardando} onChange={(e) => setRender(e.target.checked)} />
-            Ya le entregué el render al cliente
-          </label>
           <button
             type="button"
             className={`mt-3 ${botonPeligro}`}
-            disabled={guardando || !render}
+            disabled={guardando}
             onClick={() => {
-              if (window.confirm("¿Seguro? Se borran los datos del cliente y no se pueden recuperar.")) {
-                hacer(() => noAprobo(p.leadId, render), "Listo: el lead quedó en 'No aprobó' y sus datos se borraron.");
+              if (window.confirm("¿Confirmas que el cliente no aprobó la propuesta?")) {
+                hacer(() => noAprobo(p.leadId), "Listo: el lead quedó en 'No aprobó'. Cuando Operflow mande el render, envíaselo al cliente.");
               }
             }}
           >
@@ -358,13 +459,18 @@ export function PanelPagos(p: Props) {
 
       {p.esGerencia && !p.datosBorrados && (
         <details className="mt-6 border border-neutral-200 bg-white p-4">
-          <summary className="cursor-pointer text-sm text-ink">Borrar los datos de este cliente</summary>
+          <summary className="cursor-pointer text-sm text-ink">Borrar los datos de este cliente (solo si el cliente lo pide)</summary>
           <p className="mt-2 text-sm text-ink-muted">
             {p.pagoEstado === "nada"
               ? "Nunca pagó: se borra todo (cliente, lead, notas y fotos)."
               : "Ya pagó: se borran sus datos personales, fotos y notas; se conservan los pagos, como pide la ley."}{" "}
             No se puede deshacer.
           </p>
+          {p.operflow.proyectoId && (
+            <p className="mt-2 text-sm text-ink">
+              Este cliente también está en Operflow: después de borrar aquí, bórralo allá a mano (biblioteca → ELIMINAR). La web no le avisa.
+            </p>
+          )}
           <div className="mt-3 flex gap-2">
             <input
               className={campo}

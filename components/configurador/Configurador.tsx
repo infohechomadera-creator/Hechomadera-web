@@ -380,7 +380,8 @@ export function Configurador({
 
   return (
     <div className={chat === "abierto" ? "pb-[60dvh] md:pb-28" : "pb-28"}>
-      {chat === "cerrado" && (
+      {/* El botón solo aparece con el asistente encendido (AGENTE_IA_ACTIVO y la llave de Anthropic). */}
+      {chat === "cerrado" && agente && (
         <div className="mb-6 flex flex-col gap-3 border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-ink">
             ¿Prefieres conversar? Nuestro asistente con IA te hace las preguntas y llena el formulario por ti.

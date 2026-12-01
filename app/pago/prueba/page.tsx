@@ -25,10 +25,10 @@ export default function PagoPruebaPage() {
     <div className="mx-auto max-w-lg px-4 py-16 md:px-6">
       <h1 className="font-display text-2xl font-semibold text-ink">Prueba de pago (Mercado Pago)</h1>
       <p className="mt-4 text-sm text-ink-muted">
-        Usa credenciales de <strong>prueba</strong> en Mercado Pago para no cobrar dinero real. Monto de ejemplo: $5.000 COP.
+        Cobra <strong>$1.000 COP</strong>: con credenciales reales es dinero real (cabe en el tope de prueba de $1.000).
       </p>
       <div className="mt-10">
-        <StartCheckoutButton title="Pedido de prueba — Hechomadera" unitPrice={5000} prueba />
+        <StartCheckoutButton title="Pedido de prueba — Hechomadera" unitPrice={1000} prueba />
       </div>
       <p className="mt-8 text-xs text-ink-muted">
         Si ves error 503, falta configurar <code className="rounded bg-neutral-100 px-1">MERCADOPAGO_ACCESS_TOKEN</code> en

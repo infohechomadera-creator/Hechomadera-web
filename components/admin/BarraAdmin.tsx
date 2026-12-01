@@ -13,6 +13,7 @@ const OPCIONES: Record<Rol, Opcion[]> = {
   gerencia: [
     { href: "/admin/leads", texto: "Leads" },
     { href: "/admin/precios", texto: "Precios" },
+    { href: "/admin/asesores", texto: "Asesores" },
     { href: "/admin", texto: "Órdenes de tienda", exacto: true },
   ],
   asesor: [{ href: "/admin/leads", texto: "Mis leads" }],

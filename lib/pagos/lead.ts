@@ -8,6 +8,7 @@ import { CIUDADES_ACTIVAS, type CiudadActiva, type Producto } from "@/lib/precio
 import { siguienteCobro, sumarPagado, type SiguienteCobro, type TipoCobro } from "./calcular";
 import { buscarOrdenAbierta, borrarOrdenSinPago, crearOrdenId, guardarOrdenNueva, ponerPreferencia } from "./ordenes";
 import { crearPreferencia } from "./preferencia";
+import { cobroPermitido } from "./tope";
 
 export const TOKEN = /^[0-9a-f]{64}$/;
 
@@ -24,7 +25,18 @@ export const nombreProducto = (p: string) => NOMBRE_PRODUCTO[p] ?? p;
 const TITULO: Record<TipoCobro, string> = { diseno: "Diseño de", anticipo: "Anticipo de", saldo: "Saldo de" };
 export const tituloCobro = (tipo: TipoCobro, producto: string) => `${TITULO[tipo]} ${nombreProducto(producto)} — Hechomadera`;
 
-export type CobroLead = { leadId: string; producto: Producto; ciudad: string; cobro: SiguienteCobro; esPrueba: boolean };
+/** Lo que Operflow mandó y el cliente puede ver (W8, contrato O7). Sin datos personales. */
+export type ProyectoCliente = {
+  valorFinal: number | null;
+  propuestaVence: string | null;
+  urlPropuesta: string | null;
+  urlRender: string | null;
+  renderVence: string | null;
+  ajuste: { valor: number | null; url: string; vence: string | null } | null;
+  noAprobo: boolean;
+};
+
+export type CobroLead = { leadId: string; producto: Producto; ciudad: string; cobro: SiguienteCobro; esPrueba: boolean; proyecto: ProyectoCliente | null };
 
 type Fila = {
   id: string;
@@ -35,6 +47,14 @@ type Fila = {
   valor_final: number | null;
   valor_final_medido: number | null;
   operflow_estado: string | null;
+  operflow_url_propuesta: string | null;
+  operflow_propuesta_vence_en: string | null;
+  operflow_url_render: string | null;
+  operflow_render_vence_en: string | null;
+  operflow_url_ajuste: string | null;
+  operflow_valor_ajustado: number | null;
+  operflow_ajuste_estado: string | null;
+  operflow_ajuste_vence_en: string | null;
   es_prueba: boolean;
   clientes: { datos_borrados_at: string | null } | null;
   pagos: { tipo: string; monto: number; cuenta: boolean; estado: string; resuelto_at: string | null; monto_devuelto: number }[];
@@ -45,7 +65,7 @@ export async function leerCobroLead(token: string, { porId = false } = {}): Prom
   if (porId ? !/^[0-9a-f-]{36}$/.test(token) : !TOKEN.test(token)) return null;
   const { data } = await clienteSistema()
     .from("leads")
-    .select("id, producto, ciudad, pago_estado, estado, valor_final, valor_final_medido, operflow_estado, es_prueba, clientes(datos_borrados_at), pagos(tipo, monto, cuenta, estado, resuelto_at, monto_devuelto)")
+    .select("id, producto, ciudad, pago_estado, estado, valor_final, valor_final_medido, operflow_estado, operflow_url_propuesta, operflow_propuesta_vence_en, operflow_url_render, operflow_render_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, clientes(datos_borrados_at), pagos(tipo, monto, cuenta, estado, resuelto_at, monto_devuelto)")
     .eq(porId ? "id" : "pago_token", token)
     .maybeSingle<Fila>();
   if (!data || !CIUDADES_ACTIVAS.includes(data.ciudad as CiudadActiva)) return null;
@@ -65,7 +85,7 @@ export async function leerCobroLead(token: string, { porId = false } = {}): Prom
     tablas[data.ciudad as CiudadActiva],
     sumarPagado(data.pagos ?? []),
   );
-  return { leadId: data.id, producto: data.producto, ciudad: data.ciudad, cobro, esPrueba: data.es_prueba === true };
+  return { leadId: data.id, producto: data.producto, ciudad: data.ciudad, cobro, esPrueba: data.es_prueba === true, proyecto: proyectoCliente(data) };
 }
 
 /** Código del enlace de pago de un lead recién creado (para el botón del configurador). */
@@ -100,12 +120,14 @@ export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
   if (!info) return { ok: false, status: 404, error: "Este enlace de pago no existe." };
   if (!info.cobro.ok) return { ok: false, status: 409, error: "No hay un pago pendiente en este enlace." };
   const { tipo, monto } = info.cobro;
+  const items = [{ title: tituloCobro(tipo, info.producto), quantity: 1, unit_price: monto, currency_id: "COP" as const }];
+  // El tope se revisa también antes de reusar un cobro abierto (pudo crearse antes del tope).
+  if (!cobroPermitido(items).ok) return { ok: false, status: 403, error: "Cobro bloqueado: supera el tope de prueba." };
 
   const abierta = await buscarOrdenAbierta(info.leadId, tipo, monto);
   if (abierta) return { ok: true, url: abierta.url };
 
   const id = crearOrdenId();
-  const items = [{ title: tituloCobro(tipo, info.producto), quantity: 1, unit_price: monto, currency_id: "COP" as const }];
   if (!(await guardarOrdenNueva({ id, tipo, lead_id: info.leadId, referencia: null, items }))) {
     return { ok: false, status: 500, error: "No pudimos preparar el pago. Intenta de nuevo." };
   }
@@ -116,4 +138,42 @@ export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
   }
   await ponerPreferencia(id, pref.preferenciaId, pref.url);
   return { ok: true, url: pref.url };
+}
+
+const vigente = (iso: string | null) => !iso || new Date(iso).getTime() > Date.now();
+
+/** Propuesta, render y ajuste de medidas que el cliente puede ver en su enlace. null si no hay nada. */
+export function proyectoCliente(d: Pick<
+  Fila,
+  | "estado"
+  | "valor_final"
+  | "operflow_estado"
+  | "operflow_url_propuesta"
+  | "operflow_propuesta_vence_en"
+  | "operflow_url_render"
+  | "operflow_render_vence_en"
+  | "operflow_url_ajuste"
+  | "operflow_valor_ajustado"
+  | "operflow_ajuste_estado"
+  | "operflow_ajuste_vence_en"
+  | "clientes"
+>): ProyectoCliente | null {
+  if (d.clientes?.datos_borrados_at) return null;
+  const noAprobo = d.estado === "no_aprobo" || d.operflow_estado === "no_aprobado";
+  const conPropuesta = !noAprobo && d.valor_final != null && d.estado === "propuesta_enviada";
+  const urlRender = d.operflow_url_render && vigente(d.operflow_render_vence_en) ? d.operflow_url_render : null;
+  const ajuste =
+    d.operflow_ajuste_estado === "por_responder" && d.operflow_url_ajuste && vigente(d.operflow_ajuste_vence_en) && !noAprobo
+      ? { valor: d.operflow_valor_ajustado == null ? null : Number(d.operflow_valor_ajustado), url: d.operflow_url_ajuste, vence: d.operflow_ajuste_vence_en }
+      : null;
+  if (!conPropuesta && !urlRender && !ajuste) return null;
+  return {
+    valorFinal: conPropuesta ? Number(d.valor_final) : null,
+    propuestaVence: conPropuesta ? d.operflow_propuesta_vence_en : null,
+    urlPropuesta: conPropuesta ? d.operflow_url_propuesta : null,
+    urlRender,
+    renderVence: urlRender ? d.operflow_render_vence_en : null,
+    ajuste,
+    noAprobo,
+  };
 }

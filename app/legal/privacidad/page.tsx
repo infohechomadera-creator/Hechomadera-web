@@ -14,7 +14,7 @@ export default function PrivacidadPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
       <h1 className="font-display text-3xl font-semibold text-ink">Política de privacidad</h1>
-      <p className="mt-2 text-sm text-ink-muted">Última actualización: 24 de noviembre de 2026.</p>
+      <p className="mt-2 text-sm text-ink-muted">Última actualización: 30 de noviembre de 2026.</p>
 
       <div className="mt-8 space-y-6">
         <section>
@@ -87,10 +87,14 @@ export default function PrivacidadPage() {
           <ul className={ul}>
             <li>Los datos se conservan el tiempo necesario para las finalidades y los plazos legales aplicables.</li>
             <li>
-              Si pagas el diseño y no apruebas la propuesta, borramos tus datos personales, las fotos de tu espacio y las notas de tu
-              proyecto. Solo conservamos el registro de los pagos, como pide la ley.
+              Si pagas el diseño y no apruebas la propuesta, te enviamos el render (es tuyo y no lo usamos) y conservamos tus datos, las
+              fotos de tu espacio y tu proyecto, aquí y en nuestro sistema interno de producción, por si más adelante quieres
+              retomarlo. No los usamos para otra cosa.
             </li>
-            <li>Puedes pedir el borrado de tus datos en cualquier momento por la página de contacto.</li>
+            <li>
+              Puedes pedir el borrado de tus datos en cualquier momento por la página de contacto. Los borramos del Sitio y de nuestro
+              sistema interno de producción; solo conservamos el registro de los pagos, como pide la ley.
+            </li>
           </ul>
         </section>
       </div>

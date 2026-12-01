@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { clienteSistema } from "@/lib/supabase/servidor";
+import { topeCobroCOP } from "./tope";
 
 export type OrderStatus = "created" | "pending" | "approved" | "rejected" | "unknown";
 export type TipoOrden = "tienda" | "diseno" | "anticipo" | "saldo";
@@ -149,6 +150,9 @@ export async function borrarOrdenSinPago(id: string): Promise<void> {
  */
 export async function buscarOrdenAbierta(leadId: string, tipo: TipoOrden, total: number): Promise<{ id: string; url: string } | null> {
   const desde = new Date(Date.now() - 20 * 3600 * 1000).toISOString();
+  // Segunda barrera del tope de prueba: nunca se reusa un cobro más alto que el tope.
+  const tope = topeCobroCOP();
+  if (tope !== null && total > tope) return null;
   const { data } = await clienteSistema()
     .from("ordenes")
     .select("id, url_pago")
@@ -175,10 +179,22 @@ export async function getOrder(orderId: string): Promise<StoredOrder | null> {
   }
 }
 
+/** Etiquetas en español del estado de una orden para el panel. */
+export const ETIQUETA_ORDEN: Record<OrderStatus, string> = {
+  created: "Sin pagar",
+  pending: "Pendiente",
+  approved: "Aprobada",
+  rejected: "Rechazada o devuelta",
+  unknown: "Para revisar",
+};
+
 /** Lista para el panel. Se pasa el cliente con sesión para que decida RLS (gerencia ve todo). */
-export async function listOrders(supabase: SupabaseClient, limit = 50): Promise<StoredOrder[]> {
+export async function listOrders(supabase: SupabaseClient, limit = 50, { soloTienda = false } = {}): Promise<StoredOrder[]> {
   const n = Math.max(1, Math.min(500, Number(limit) || 50));
-  const { data, error } = await supabase.from("ordenes").select(COLUMNAS).order("creado_at", { ascending: false }).limit(n);
+  let q = supabase.from("ordenes").select(COLUMNAS);
+  // La pantalla "Órdenes de tienda" no mezcla los cobros de los leads (diseño, anticipo, saldo): esos están en cada ficha.
+  if (soloTienda) q = q.eq("tipo", "tienda");
+  const { data, error } = await q.order("creado_at", { ascending: false }).limit(n);
   if (error || !data) return [];
   return (data as FilaOrden[]).map(aStoredOrder);
 }

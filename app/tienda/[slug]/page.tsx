@@ -148,7 +148,7 @@ export default async function ProductoPage({ params }: Props) {
               {[
                 "Pago 100% seguro procesado por Mercado Pago.",
                 "Confirmación por email inmediatamente después de pagar.",
-                "Un asesor te contacta en menos de 3 horas.",
+                "Te contactamos el mismo día hábil.",
               ].map((txt) => (
                 <li key={txt} className="flex items-start gap-2 text-xs text-ink-muted">
                   <span className="mt-px shrink-0 font-bold text-ink">&#10003;</span>
@@ -229,8 +229,8 @@ export default async function ProductoPage({ params }: Props) {
           ¿Cómo funciona el proceso?
         </h2>
         <p className="mt-2 text-sm text-ink-muted">
-          Este producto se fabrica a medida. Al comprar online inicias el proceso: un asesor te
-          contacta en menos de 3 horas para confirmar medidas, materiales y tiempo de entrega.
+          Este producto se fabrica a medida. Al comprar online inicias el proceso: te contactamos
+          el mismo día hábil para confirmar medidas, materiales y tiempo de entrega.
           El pago del saldo se coordina según cotización final.
         </p>
         <div className="mt-5 flex flex-wrap gap-3">

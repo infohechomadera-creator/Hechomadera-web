@@ -3,6 +3,7 @@
  * El monto siempre viene de una orden ya guardada, calculada en el servidor.
  */
 import type { ItemOrden } from "./ordenes";
+import { cobroPermitido } from "./tope";
 
 /**
  * Dirección pública de este despliegue. En una vista previa de Vercel se usa la de la rama,
@@ -35,6 +36,16 @@ export async function crearPreferencia(args: {
   /** A dónde vuelve el cliente (sin dominio). Por defecto, /pago/resultado. */
   rutaRegreso?: string;
 }): Promise<ResultadoPreferencia> {
+  // Tope de prueba con tarjeta real (lib/pagos/tope.ts): se revisa antes que todo y no se crea el cobro.
+  const permitido = cobroPermitido(args.items);
+  if (!permitido.ok) {
+    console.error("[preferencia] cobro bloqueado por el tope", permitido.tope);
+    return {
+      ok: false,
+      status: 403,
+      error: permitido.tope === null ? "El cobro tiene un valor inválido." : `Cobro bloqueado: supera el tope de prueba de $${permitido.tope.toLocaleString("es-CO")}.`,
+    };
+  }
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!token) return { ok: false, status: 503, error: "Los pagos no están configurados todavía." };
 
@@ -81,18 +92,21 @@ export async function crearPreferencia(args: {
 }
 
 /**
- * Vence en Mercado Pago los cobros abiertos (últimas 25 h) de todos los leads del cliente de este lead.
- * Se usa al marcar "No aprobó" o "Borrar cliente": así el cliente ya no puede pagar un enlace viejo.
+ * Vence en Mercado Pago los cobros abiertos (últimas 25 h) de los leads del cliente de este lead.
+ * Se usa al borrar un cliente (todos sus leads) y, con `soloLead`, al cerrar un proyecto ("No aprobó",
+ * cancelado o archivado en Operflow): así no se vencen los cobros de otros proyectos del mismo cliente.
  * Si Mercado Pago falla, no frena el borrado: la base igual deja cualquier pago que llegue "para revisar".
  */
-export async function vencerCobrosAbiertos(leadId: string): Promise<void> {
+export async function vencerCobrosAbiertos(leadId: string, { soloLead = false }: { soloLead?: boolean } = {}): Promise<void> {
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!token) return;
   const { clienteSistema } = await import("@/lib/supabase/servidor");
   const db = clienteSistema();
   const { data: lead } = await db.from("leads").select("cliente_id").eq("id", leadId).maybeSingle<{ cliente_id: string }>();
   if (!lead) return;
-  const { data: leads } = await db.from("leads").select("id").eq("cliente_id", lead.cliente_id).returns<{ id: string }[]>();
+  const { data: leads } = soloLead
+    ? { data: [{ id: leadId }] }
+    : await db.from("leads").select("id").eq("cliente_id", lead.cliente_id).returns<{ id: string }[]>();
   const desde = new Date(Date.now() - 25 * 3600_000).toISOString();
   const { data: ordenes } = await db
     .from("ordenes")
@@ -102,17 +116,28 @@ export async function vencerCobrosAbiertos(leadId: string): Promise<void> {
     .not("preferencia_id", "is", null)
     .gte("creado_at", desde)
     .returns<{ id: string; preferencia_id: string }[]>();
-  for (const o of ordenes ?? []) {
-    try {
-      const res = await fetch(`https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(o.preferencia_id)}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ expires: true, expiration_date_to: fechaMP(new Date(Date.now() - 60_000)) }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) console.error("[preferencia] no se pudo vencer el cobro", o.id, res.status);
-    } catch {
-      console.error("[preferencia] no se pudo vencer el cobro", o.id);
-    }
+  for (const o of ordenes ?? []) await vencerPreferencia(o.preferencia_id, o.id);
+}
+
+/**
+ * Vence un cobro en Mercado Pago (ya no se puede pagar). Se usa al cerrar o borrar un lead y
+ * apenas entra un pago aprobado: así la misma página de pago no se puede pagar dos veces.
+ * Si Mercado Pago falla, no frena nada (la base deja cualquier pago repetido "para revisar").
+ */
+export async function vencerPreferencia(preferenciaId: string, ordenId = ""): Promise<boolean> {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!token || !preferenciaId) return false;
+  try {
+    const res = await fetch(`https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenciaId)}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ expires: true, expiration_date_to: fechaMP(new Date(Date.now() - 60_000)) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) console.error("[preferencia] no se pudo vencer el cobro", ordenId, res.status);
+    return res.ok;
+  } catch {
+    console.error("[preferencia] no se pudo vencer el cobro", ordenId);
+    return false;
   }
 }

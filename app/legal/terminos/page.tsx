@@ -9,7 +9,7 @@ export default function TerminosPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
       <h1 className="font-display text-3xl font-semibold text-ink">Términos y condiciones de uso del sitio</h1>
-      <p className="mt-2 text-sm text-ink-muted">Última actualización: 24 de noviembre de 2026.</p>
+      <p className="mt-2 text-sm text-ink-muted">Última actualización: 30 de noviembre de 2026.</p>
 
       <div className="mt-8 space-y-6">
 
@@ -48,7 +48,7 @@ export default function TerminosPage() {
             </li>
             <li>
               <strong className="text-ink">El diseño no es reembolsable.</strong> Si no apruebas la propuesta, recibes el render, es
-              tuyo, Hechomadera no lo usa y borramos tus datos personales (salvo el registro del pago que exige la ley).
+              tuyo y Hechomadera no lo usa. Conservamos tus datos y tu proyecto por si más adelante quieres retomarlo; si prefieres que los borremos, pídelo por la página de contacto.
             </li>
             <li>
               <strong className="text-ink">Anticipo:</strong> al aprobar la propuesta pagas el 35% del valor final menos el diseño ya

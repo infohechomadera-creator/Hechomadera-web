@@ -6,6 +6,7 @@
  */
 import { fetchMercadoPagoPayment, type MercadoPagoPayment } from "@/lib/mercadopago";
 import { clienteSistema } from "@/lib/supabase/servidor";
+import { vencerPreferencia } from "@/lib/pagos/preferencia";
 
 export type Alerta =
   | "monto"
@@ -96,5 +97,10 @@ export async function procesarPagoMP(paymentId: string): Promise<Procesado> {
   if (error) return { ok: false, reintentar: true, error: `base: ${error.code ?? "error"}`, pago: p };
   const registro = data as ResultadoRegistro;
   if (!registro.ok && registro.motivo === "orden_no_existe" && aprobado) registro.alerta = "sin_orden";
+  // Pago aprobado: se vence la página de pago para que no se pueda pagar otra vez (doble cobro).
+  if (aprobado) {
+    const { data: o } = await clienteSistema().from("ordenes").select("preferencia_id").eq("id", orden).maybeSingle<{ preferencia_id: string | null }>();
+    if (o?.preferencia_id) await vencerPreferencia(o.preferencia_id, orden);
+  }
   return { ok: true, pago: p, registro };
 }

@@ -9,8 +9,8 @@ import { crearPreferencia } from "@/lib/pagos/preferencia";
 
 export const runtime = "nodejs";
 
-/** Valor fijo de la página de prueba de pago (solo gerencia). */
-const VALOR_PRUEBA = 5000;
+/** Valor fijo de la página de prueba de pago (solo gerencia): cabe en el tope de prueba de $1.000. */
+const VALOR_PRUEBA = 1000;
 
 /**
  * POST /api/payments/mercadopago/preference   { producto: "<id de la tienda>" }  o  { prueba: true }

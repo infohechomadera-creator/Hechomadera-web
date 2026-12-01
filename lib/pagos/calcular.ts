@@ -72,7 +72,8 @@ export function siguienteCobro(
   tabla: Pick<TablaPrecios, "valor_diseno" | "anticipo_pct">,
   pagado: Pagado,
 ): SiguienteCobro {
-  if (lead.datos_borrados || lead.estado === "no_aprobo" || lead.operflow_estado === "cancelado") {
+  // Cerrado: no aprobó, datos borrados, o el proyecto cancelado o archivado en Operflow (contrato O7).
+  if (lead.datos_borrados || lead.estado === "no_aprobo" || lead.operflow_estado === "cancelado" || lead.operflow_estado === "no_aprobado") {
     return { ok: false, motivo: "cerrado" };
   }
   if (lead.pago_en_revision) return { ok: false, motivo: "en_revision" };

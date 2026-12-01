@@ -23,7 +23,7 @@ export function claveValida(encabezado: string | null, esperada: string | undefi
 
 export async function registrarEvento(evento: {
   direccion: "entrada" | "salida";
-  mensaje: "A" | "B" | "C" | "D" | "E";
+  mensaje: "A" | "B" | "C" | "D" | "E" | "F";
   estado_http: number;
   detalle?: string;
 }): Promise<void> {
