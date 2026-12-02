@@ -328,3 +328,12 @@
 | hechomadera.com lead B `436FD229` | "Prueba Claude B (ejercicio)", diseño $500 a mano, marcado "No aprobó" (E) → Operflow `2c37adb9…` en la biblioteca | Se borra al limpiar |
 | hechomadera.com `/admin/precios` | 2026-12-02 11:15: Santa Marta vuelve a los precios reales (diseño Cocina $300.000, anticipo 35 %), iguales al respaldo | — |
 - Para automatizar los avisos de confirmación del navegador (`window.confirm`), Claude los respondió "sí" desde la consola de la página en cada acción pedida por la tarea.
+- 2026-12-02 (con el sí de Alberto): **datos de prueba borrados**. Copias previas en `respaldos/datos-prueba-web-antes-de-borrar-2026-12-02.md` (web) y `Operflow/respaldos/proyectos-prueba-antes-de-borrar-2026-12-02.md`. No se puede deshacer; para reconstruir, usar esas copias.
+
+| Servicio | Qué se borró |
+| --- | --- |
+| Supabase web (SQL) | Leads `521787a3…` (Ensayo W7), `01bf3cd8…` (A) y `436fd229…` (B) con sus 3 clientes, 44 actividades, 1 archivo, 7 órdenes y 7 pagos a mano, 11 mensajes a Operflow y 6 avisos recibidos |
+| Supabase web (Storage `fotos-espacio`) | Carpeta `521787a3…` (1 foto ficticia de 2 KB) |
+| Supabase operflow (Storage `archivos` y `modelos`) | Carpetas de los proyectos `5d9aeb71…` y `d2a728d9…` (17 archivos de prueba, firma incluida) |
+| Supabase operflow (SQL) | Proyectos `d2a728d9…`, `2c37adb9…` y `5d9aeb71…` (en cascada: etapas, briefs, pagos, propuesta, acta, checklist y avisos a la web) y 16 notificaciones |
+- No se tocaron el lead "Cliente borrado" (24-nov) ni el de Alberto (18-nov), ni la orden suelta de `/pago/prueba`.
