@@ -1,6 +1,25 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import { getWhatsAppHref } from "@/lib/whatsapp";
 
+/** Páginas con una barra fija abajo (botón "Siguiente"): ahí el botón de WhatsApp va siempre arriba de la barra. */
+const RUTAS_CON_BARRA_ABAJO = ["/cocinas/configurar"];
+
+export function tieneBarraAbajo(ruta: string): boolean {
+  return RUTAS_CON_BARRA_ABAJO.some((r) => ruta === r || ruta.startsWith(`${r}/`));
+}
+
+/**
+ * Posición del botón. En celular va alto (bottom-36) para no tapar nada; desde 640 px baja a la esquina,
+ * salvo en páginas con barra fija abajo, donde quedaría encima de "Siguiente" (mejora 6 del ejercicio, 2026-12-02).
+ */
+export function posicionWhatsApp(ruta: string): string {
+  return tieneBarraAbajo(ruta) ? "bottom-36" : "bottom-36 sm:bottom-6";
+}
+
 export function WhatsAppFloat() {
+  const ruta = usePathname() ?? "";
   const wa = getWhatsAppHref("Hola Hechomadera, tengo una consulta.");
 
   return (
@@ -10,7 +29,7 @@ export function WhatsAppFloat() {
       rel="noopener noreferrer"
       aria-label="Abrir WhatsApp"
       data-track-location="float_button"
-      className="fixed bottom-36 right-6 z-[110] flex h-14 w-14 items-center justify-center transition-transform hover:scale-110 sm:bottom-6"
+      className={`fixed ${posicionWhatsApp(ruta)} right-6 z-[110] flex h-14 w-14 items-center justify-center transition-transform hover:scale-110`}
     >
       {/* WhatsApp icon */}
       <svg
