@@ -42,3 +42,4 @@
 3. Avisar al responsable de la siguiente etapa cuando llega el anticipo o el saldo y mostrar "esperando pago" en "Mis etapas"; cerrar Control de calidad sola con el checklist en OK.
 4. Asesor: unirlo al proyecto aunque se asigne después y avisarle de asignación, propuesta, aceptación y entrega.
 5. Cliente: precio en "Pagar el diseño", propuesta bajo hechomadera.com, render sin nombre de archivo y siguiente paso tras aceptar.
+6. Celular: el botón flotante de WhatsApp tapa "Siguiente" en el configurador.
