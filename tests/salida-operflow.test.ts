@@ -233,6 +233,53 @@ describe("W8 · contrato O7 en la bandeja", () => {
     expect(String(tablas.mensajes_operflow[1].ultimo_error)).toMatch(/no aplicó el valor corregido \(409\): Operflow aún no tiene una propuesta/);
   });
 
+  const G = () => ({ id: 6, lead_id: LEAD, mensaje: "G", pago_id: null, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } });
+
+  it("G (contrato v0.3) sale a /asesor con el correo del asesor vigente", async () => {
+    tablas.leads[0].asesor_id = "p1";
+    tablas.perfiles = [{ id: "p1", email: "asesor@hechomadera.com" }];
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, G()];
+    let cuerpo = "";
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      llamadas.push(url);
+      cuerpo = init.body;
+      return new Response(JSON.stringify({ proyecto_id: "p-1", asesor_asignado: true }), { status: 200 });
+    });
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(llamadas).toEqual([`https://operflow.test/api/v1/proyectos/lead_${LEAD}/asesor`]);
+    expect(JSON.parse(cuerpo)).toEqual({ asesor_email: "asesor@hechomadera.com" });
+    expect(tablas.mensajes_operflow[1]).toMatchObject({ estado: "enviado" });
+    expect(String(tablas.actividades.at(-1)?.detalle)).toMatch(/cambio de asesor/);
+  });
+
+  it("G sin asesor manda asesor_email null", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "enviado" }, G()];
+    let cuerpo = "";
+    vi.stubGlobal("fetch", async (_u: string, init: { body: string }) => ((cuerpo = init.body), new Response("{}", { status: 200 })));
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(JSON.parse(cuerpo)).toEqual({ asesor_email: null });
+  });
+
+  it("G espera a que el proyecto (A) exista en Operflow", async () => {
+    tablas.mensajes_operflow = [{ ...tablas.mensajes_operflow[0], estado: "pendiente", proximo_intento_at: "2999-01-01" }, G()];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes({ leadId: LEAD });
+    expect(llamadas).toHaveLength(0);
+  });
+
+  it("G: 404 se reintenta, 409 falla con el motivo, 410 cancela, 400 falla", async () => {
+    const { decidir } = await import("@/lib/integracion/salida");
+    expect(decidir(404, 0, "G").estado).toBe("pendiente");
+    expect(decidir(409, 0, "G", "no es asesor").error).toMatch(/no está en el equipo de Operflow.*no es asesor/);
+    expect(decidir(409, 0, "G").estado).toBe("fallido");
+    expect(decidir(410, 0, "G").estado).toBe("cancelado");
+    expect(decidir(400, 0, "G").estado).toBe("fallido");
+    expect(decidir(429, 0, "G").estado).toBe("pendiente");
+    expect(decidir(503, 0, "G").estado).toBe("pendiente");
+  });
+
   it("decidir: el 409 de un pago (C) sigue explicando la referencia repetida", async () => {
     const { decidir, motivoOperflow } = await import("@/lib/integracion/salida");
     expect(decidir(409, 0, "C").error).toMatch(/referencia de pago/);

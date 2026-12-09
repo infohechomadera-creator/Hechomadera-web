@@ -1,7 +1,7 @@
-# Contrato de integración: Web Hechomadera ↔ Operflow (v0.2 · 2026-12-01)
+# Contrato de integración: Web Hechomadera ↔ Operflow (v0.3 · 2026-12-02)
 
 > **Dónde va:** el original vive en el repositorio de **Operflow** (`docs/CONTRATO-INTEGRACION.md`). La web guarda una copia de solo lectura en `docs/CONTRATO-INTEGRACION.md`. Si cambia, se cambia primero en Operflow y se copia a la web.
-> **Estado:** mensajes A y C construidos en el hito O3 (2026-11-24), más la consulta de ciudades. D construido en el hito O5 (2026-11-26). B y E en O6 (2026-11-26); eventos de medidas, render y cancelación en O7 (2026-11-27). **F (valor corregido a mano desde la web) en O9b (2026-12-01).**
+> **Estado:** mensajes A y C construidos en el hito O3 (2026-11-24), más la consulta de ciudades. D construido en el hito O5 (2026-11-26). B y E en O6 (2026-11-26); eventos de medidas, render y cancelación en O7 (2026-11-27). **F (valor corregido a mano desde la web) en O9b (2026-12-01). G (asesor asignado) en O10b (2026-12-02); falta la parte de la web.**
 
 ## 1. Reparto de responsabilidades
 
@@ -13,7 +13,7 @@
 
 **Regla:** cada dato tiene un solo dueño. La web no guarda etapas de producción; Operflow no guarda el historial comercial del lead.
 
-## 2. Los 6 mensajes del Momento 1
+## 2. Los 7 mensajes del Momento 1
 
 ### A. Web → Operflow: "crear proyecto con brief"
 **Qué lo dispara (decidido 2026-11-17):** el **pago del diseño** confirmado por Mercado Pago. Es la única puerta de entrada. Se envía automáticamente desde el webhook de pagos de la web, sin que nadie oprima un botón. Si el pago no se confirma, no se envía nada.
@@ -193,6 +193,31 @@ Si el cliente no aprueba el diseño, no se le devuelve el pago. **El diseño es 
 - `400`: datos inválidos (no se reintenta).
 - `404`: no existe el proyecto (la web reintenta).
 - `409`: no se puede aplicar: el proyecto está entregado, archivado o cancelado; el `tipo` no cuadra (`final` con anticipo o `medido` sin anticipo); no hay propuesta; o la `referencia` ya se usó en otro cambio. Trae `errores` con el motivo. La web lo marca fallido y gerencia lo revisa.
+- `410`: el proyecto se eliminó por la Ley 1581 (no se reintenta).
+- `401`, `429` y `5xx`: la web reintenta.
+
+### G. Web → Operflow: "asesor asignado"
+> **Decidido por Alberto el 2026-12-02** (el asesor de la web es el mismo de Operflow). Construido en O10b (`supabase/hito-O10b-asesor-recalcular.sql`). **Falta la parte de la web.**
+
+**Por qué:** el mensaje A solo trae el asesor si ya estaba asignado al pagar el diseño. Si la web lo asigna o lo cambia después, Operflow no se enteraba y el asesor nunca veía el proyecto.
+
+`POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/asesor`, con la misma clave (`Authorization: Bearer ...`).
+
+```json
+{ "asesor_email": "asesor@hechomadera.com" }
+```
+
+- La web lo envía **cada vez que asigna o cambia el asesor** de un lead que ya está en Operflow (ya pagó el diseño). No hace falta enviarlo al crear: eso ya va en `asesor_email` del mensaje A.
+- `asesor_email`: el correo con el que el asesor entra a Operflow. `null` quita el asesor.
+- Reenviarlo igual no hace daño: Operflow no cambia nada ni avisa otra vez.
+
+**Qué hace Operflow:** el proyecto queda a nombre de ese asesor (lo ve en Operflow con sus datos de venta) y el asesor anterior deja de verlo. Al asesor le llega un aviso al celular ("Te asignaron un proyecto de la web"), también cuando el proyecto llega con asesor en el mensaje A. Sirve en cualquier estado del proyecto; en la biblioteca solo lo ve gerencia.
+
+**Respuestas:**
+- `200`: aplicado (o ya estaba así). Trae `proyecto_id` y `asesor_asignado` (`true` o `false`).
+- `400`: falta `asesor_email`, no es texto ni `null`, o no es un correo (no se reintenta).
+- `404`: no existe el proyecto (la web reintenta).
+- `409`: ese correo no es de un asesor del equipo en Operflow. No cambia nada. Trae `errores`; gerencia invita al asesor en *Equipo* con ese correo y la web lo reenvía.
 - `410`: el proyecto se eliminó por la Ley 1581 (no se reintenta).
 - `401`, `429` y `5xx`: la web reintenta.
 

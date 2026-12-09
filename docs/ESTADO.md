@@ -18,7 +18,7 @@
 1. **Ejercicio con pagos a mano: HECHO (1-2 dic).** Lead A de punta a punta hasta el acta. Lead B quedó en "No aprobó". Precios reales de Santa Marta repuestos. Informe por rol en `docs/hitos/ejercicio-pagos-a-mano-2026-12-01.md`.
 2. **Avisos Operflow → web arreglados (2-dic):** secreto nuevo de las 11:43 en Vercel y Redeploy `CQNko64Cs`. Probado con un lead ficticio, que luego se borró. Ojo: los Redeploy a veces fallan por `next/font`; si sale Error, repetirlo.
 3. Datos de prueba borrados el 2-dic con copia previa en `respaldos/` (ver DECISIONES).
-4. Proponer a Alberto las mejoras del informe; cada una se hace solo si la aprueba. Mejora 6 (WhatsApp tapaba "Siguiente") hecha el 2-dic en `w1-w2-base`, falta fusionar a `main`.
+4. Proponer a Alberto las mejoras del informe; cada una se hace solo si la aprueba. Mejora 6 (WhatsApp tapaba "Siguiente") hecha el 2-dic y en producción (PR #5, `550aaba`).
 5. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta. Después: apagar `ENABLE_PAYMENT_TEST_PAGE` y decidir `COBRO_TOPE_COP=sin_tope`.
 
 ## Riesgos y pendientes
