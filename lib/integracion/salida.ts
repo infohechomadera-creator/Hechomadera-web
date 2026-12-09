@@ -5,6 +5,8 @@
  *  E · no aprobó: archivar y devolver el render       POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/eliminar
  *  F · valor corregido a mano (contrato v0.2, O9b de Operflow; se apaga con MENSAJE_F_ACTIVO = false)
  *                                                      POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/valor
+ *  G · asesor asignado o cambiado (contrato v0.3, O10b de Operflow)
+ *                                                      POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/asesor
  * La base deja el mensaje "pendiente"; aquí se arma el cuerpo (con los datos de ese momento) y se
  * envía. Si Operflow no está conectado o falla, queda pendiente y se reintenta (botón o tarea diaria).
  * Operflow no duplica: el `id_externo` es el mismo en cada intento.
@@ -32,7 +34,7 @@ export const idExterno = (leadId: string) => `lead_${leadId}`;
 type Mensaje = {
   id: number;
   lead_id: string;
-  mensaje: "A" | "C" | "E" | "F";
+  mensaje: "A" | "C" | "E" | "F" | "G";
   pago_id: number | null;
   intentos: number;
   cuerpo?: Record<string, unknown> | null;
@@ -117,6 +119,9 @@ export function decidir(
   // 410: el proyecto se eliminó en Operflow (Ley 1581). Ya no existe; no tiene sentido reintentar.
   if (status === 410) return { estado: "cancelado", error: YA_NO_EXISTE, esperaMin: 0 };
   if (status === 400 || status === 422) return { estado: "fallido", error: `Operflow rechazó los datos (${status}). Revisar.`, esperaMin: 0 };
+  if (status === 409 && mensaje === "G") {
+    return { estado: "fallido", error: `El correo del asesor no está en el equipo de Operflow (409): ${motivo || "invitarlo en Equipo con ese correo y reenviar"}.`, esperaMin: 0 };
+  }
   if (status === 409) {
     // F: Operflow explica por qué no aplicó el valor (sin propuesta, tipo que no cuadra, proyecto cerrado...).
     const error =
@@ -153,6 +158,15 @@ async function armar(m: Mensaje): Promise<{ ruta: string; cuerpo: unknown } | nu
   const db = clienteSistema();
   const ide = encodeURIComponent(idExterno(m.lead_id));
   if (m.mensaje === "E") return { ruta: `/api/v1/proyectos/${ide}/eliminar`, cuerpo: {} };
+  if (m.mensaje === "G") {
+    // El asesor se lee al enviar: varios cambios seguidos mandan siempre el vigente (null = sin asesor).
+    const { data: lead } = await db.from("leads").select("asesor_id").eq("id", m.lead_id).maybeSingle<{ asesor_id: string | null }>();
+    if (!lead) return null;
+    const { data: asesor } = lead.asesor_id
+      ? await db.from("perfiles").select("email").eq("id", lead.asesor_id).maybeSingle<{ email: string }>()
+      : { data: null };
+    return { ruta: `/api/v1/proyectos/${ide}/asesor`, cuerpo: { asesor_email: asesor?.email ?? null } };
+  }
   if (m.mensaje === "F") return m.cuerpo ? { ruta: `/api/v1/proyectos/${ide}/valor`, cuerpo: { ...m.cuerpo, referencia: `valor_${m.id}` } } : null;
   if (m.mensaje === "C") {
     const { data: p } = await db
@@ -341,7 +355,9 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
           .neq("mensaje", "A");
       }
       let detalle =
-        m.mensaje === "A" ? "Proyecto enviado a Operflow" : m.mensaje === "C" ? "Pago informado a Operflow" : "Operflow recibió el valor corregido a mano";
+        m.mensaje === "A" ? "Proyecto enviado a Operflow" : m.mensaje === "C" ? "Pago informado a Operflow" : m.mensaje === "G"
+            ? "Operflow recibió el cambio de asesor"
+            : "Operflow recibió el valor corregido a mano";
       if (m.mensaje === "E") {
         // Contrato O6/O7: E archiva en la biblioteca y devuelve el enlace al render (90 días).
         const render = enlaceRender(json.url_render);
