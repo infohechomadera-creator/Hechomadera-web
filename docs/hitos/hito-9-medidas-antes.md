@@ -15,9 +15,9 @@ Ver `docs/hitos/hito-O11.md` de Operflow.
 - Web: 446 pruebas, tipos y compilación sin errores.
 - Operflow: 54 pruebas nuevas sin fallas; las del orden viejo dan lo mismo que antes (1 falla anterior, en O4).
 - Revisión independiente (validador): 4 fallas encontradas y corregidas (saldo bloqueado al poner el valor a mano, aviso de calidad demorado, diseño hecho antes de medir, calidad sin anticipo).
-- Falta: ensayo con un cliente ficticio y probar en celular.
+- Ensayo en producción el 2026-12-10, sin fallas, hasta el saldo. Falta: celular real.
 
-## Paso a producción (Alberto, el mismo día)
+## Paso a producción (hecho el 2026-12-10)
 1. Copia de datos de los dos Supabase en `respaldos/`.
 2. Web: **primero** el SQL `20261210000100_medidas_antes.sql` (funciona con la app vieja) y después la fusión a `main`. Al revés, los enlaces de pago y las fichas fallarían.
 3. Operflow: fusión a `main` y enseguida el SQL `supabase/hito-O11-medidas-antes.sql`.

@@ -1,5 +1,5 @@
 # Estado de Hechomadera-web
-> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-12-10 (medidas antes de diseñar, sin publicar).
+> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-12-10 (medidas antes de diseñar, publicado).
 
 ## Dónde vamos
 - **W8 en producción** (hechomadera.com, PR #3 `94e4059` y PR #4 `e097528`). Cumple el contrato v0.3 de Operflow (hasta el mensaje G).
@@ -12,11 +12,11 @@
   - Con el Access Token de producción, Mercado Pago responde **403 "At least one policy returned UNAUTHORIZED"**.
   - Crear una aplicación nueva de Checkout Pro da "Tuvimos un problema".
   - Parece una restricción de la cuenta de Mercado Pago; la resuelve Alberto (validar identidad o datos del negocio, o soporte).
-- Supabase de la web con migraciones hasta `20261209000100_mensaje_g_asesor`.
+- Supabase de la web con migraciones hasta `20261210000100_medidas_antes`.
 
 ## Siguiente paso exacto
-1. **Medidas antes de diseñar (aprobado 10-dic):** construido y probado en las ramas `medidas-antes-de-diseno` (web) y `o11-medidas-antes` (Operflow), **sin publicar**. Textos aprobados por Alberto el 10-dic. Falta que haga la demo al socio y dé el paso a producción de los dos el mismo día. Pasos en `docs/hitos/hito-9-medidas-antes.md`.
-2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios (con copia y sí de Alberto).
+1. **Medidas antes de diseñar:** publicado el 10-dic en la web y Operflow, con ensayo completo hasta el saldo. Detalle en `docs/DECISIONES.md`.
+2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios y el del ensayo, `b577cec4` (con copia y sí de Alberto).
 3. Rediseño estético: en pausa hasta que Alberto lo pida.
 4. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta. Después: apagar `ENABLE_PAYMENT_TEST_PAGE` y decidir `COBRO_TOPE_COP=sin_tope`.
 
