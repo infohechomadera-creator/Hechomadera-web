@@ -347,7 +347,7 @@ export function Configurador({
           </div>
         )}
         <p className="text-sm text-ink-muted">
-          Un asesor te contactará pronto para revisar tus medidas y contarte cómo sigue el diseño.
+          Un asesor te contactará pronto para contarte cómo seguimos: medimos tu espacio y diseñamos tu cocina.
           {enviado.referencia && (
             <>
               {" "}
@@ -358,7 +358,7 @@ export function Configurador({
         {enviado.pagoToken && (
           <div className="border border-neutral-200 bg-white p-5">
             <p className="text-sm text-ink">
-              ¿Quieres empezar ya? Paga el diseño y te enviamos la propuesta en máximo 48 horas. Si la apruebas, ese valor se descuenta del anticipo.
+              ¿Quieres empezar ya? Paga el diseño: vamos a medir en máximo 3 días hábiles y 48 horas después recibes la propuesta. Si la apruebas, ese valor se descuenta del anticipo.
             </p>
             {/* Enlace normal (no navegación interna): la página de pago carga sin analítica. */}
             <a
@@ -581,7 +581,7 @@ export function Configurador({
           <Titulo
             ayuda={
               <>
-                Medidas aproximadas en metros, de pared a pared. Con un metro de cinta basta; las confirmamos antes de fabricar.{" "}
+                Medidas aproximadas en metros, de pared a pared. Con un metro de cinta basta: antes de diseñar vamos nosotros a tomar las exactas.{" "}
                 <a href="/guia-de-medidas.pdf" target="_blank" rel="noopener" className="text-ink underline underline-offset-4">
                   Ver guía de medidas
                 </a>
@@ -620,7 +620,7 @@ export function Configurador({
 
       {paso === P["Tu rango"] && rango && forma && (
         <section className="mt-8 space-y-6">
-          <Titulo ayuda="Con tus medidas aproximadas. El valor final se confirma cuando medimos en tu casa.">
+          <Titulo ayuda="Con tus medidas aproximadas. El valor final sale de la propuesta, después de medir en tu casa.">
             Tu cocina cuesta entre
           </Titulo>
           <div className="border border-ink bg-white">

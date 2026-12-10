@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   borrarCliente,
   enviarAvisoCliente,
+  habilitarSaldo,
   marcarPagoManual,
   noAprobo,
+  ponerDireccion,
   ponerValorFinal,
   reenviarOperflow,
   resolverPago,
@@ -60,6 +62,10 @@ type Props = {
   cobro: { tipo: string; monto: number } | { motivo: string };
   valorFinal: number | null;
   valorMedido: number | null;
+  /** Ya se puede cobrar el saldo (pasó calidad o gerencia lo habilitó). */
+  saldoHabilitado: boolean;
+  /** Dirección donde se mide; null si los datos del cliente ya se borraron. */
+  direccion: string | null;
   pagos: FilaPago[];
   operflow: DatosOperflow;
   mensajes: FilaMensaje[];
@@ -97,6 +103,7 @@ export function PanelPagos(p: Props) {
   const [nota, setNota] = useState("");
   const [valor, setValor] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [direccion, setDireccion] = useState(p.direccion ?? "");
   const [confirmar, setConfirmar] = useState("");
   const [copiado, setCopiado] = useState(false);
 
@@ -124,7 +131,9 @@ export function PanelPagos(p: Props) {
     !p.datosBorrados &&
     !cerradoOperflow &&
     ((p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado)) || medido);
-  const valorActual = medido ? p.valorMedido : p.valorFinal;
+  const valorActual = medido ? (p.valorMedido ?? p.valorFinal) : p.valorFinal;
+  const puedeHabilitarSaldo =
+    p.esGerencia && !p.datosBorrados && !cerradoOperflow && p.pagoEstado === "anticipo" && !p.saldoHabilitado && p.operflow.ajuste?.estado !== "por_responder";
   const puedeNoAprobo = !p.datosBorrados && p.pagoEstado === "diseno" && ["diseno_pagado", "propuesta_enviada"].includes(p.estado);
   // El F en espera (aún no está en el contrato) no cuenta: "Reenviar" no lo puede mandar.
   const hayPendientes = p.mensajes.some((m) => m.mensaje !== "F" && (m.estado === "pendiente" || m.estado === "fallido"));
@@ -148,7 +157,8 @@ export function PanelPagos(p: Props) {
         <div>
           <p className={rotulo}>Valor final</p>
           <p className="mt-2 text-sm text-ink">
-            Propuesta: {pesos(p.valorFinal)} · Con medidas: {pesos(p.valorMedido)}
+            Propuesta: {pesos(p.valorFinal)}
+            {p.valorMedido != null ? ` · Corregido: ${pesos(p.valorMedido)}` : ""}
           </p>
         </div>
 
@@ -183,6 +193,39 @@ export function PanelPagos(p: Props) {
           </div>
         )}
       </div>
+
+      {p.direccion !== null && (
+        <form
+          className="mt-3 border border-neutral-200 bg-white p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            hacer(() => ponerDireccion(p.leadId, direccion), "Dirección guardada.");
+          }}
+        >
+          <label htmlFor="direccion" className={rotulo}>
+            Dirección donde vamos a medir
+          </label>
+          <div className="mt-2 flex gap-2">
+            <input
+              id="direccion"
+              className={campo}
+              maxLength={300}
+              placeholder="Ej: Carrera 5 # 22-10, apto 301, barrio El Prado"
+              value={direccion}
+              disabled={guardando}
+              onChange={(e) => setDireccion(e.target.value)}
+            />
+            <button type="submit" className={botonSuave} disabled={guardando || direccion.trim().length < 8 || direccion === p.direccion}>
+              Guardar
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">
+            {p.operflow.proyectoId
+              ? "El proyecto ya está en Operflow: si la cambias aquí, avísale también a quien va a medir."
+              : "El cliente la escribe al pagar el diseño. Guárdala antes de registrar ese pago a mano."}
+          </p>
+        </form>
+      )}
 
       {p.pagos.length > 0 && (
         <ul className="mt-3 divide-y divide-neutral-200 border border-neutral-200 bg-white">
@@ -251,6 +294,27 @@ export function PanelPagos(p: Props) {
         </p>
       )}
 
+      {puedeHabilitarSaldo && (
+        <div className="mt-4 border border-neutral-200 bg-white p-4">
+          <p className={rotulo}>Saldo</p>
+          <p className="mt-2 text-sm text-ink">
+            Se habilita automáticamente cuando Operflow termina el control de calidad. Si este proyecto no está en Operflow, habilítalo aquí.
+          </p>
+          <button
+            type="button"
+            className={`mt-3 ${botonSuave}`}
+            disabled={guardando}
+            onClick={() => {
+              if (window.confirm("¿La cocina ya está lista para entregar? El cliente podrá pagar el saldo.")) {
+                hacer(() => habilitarSaldo(p.leadId), "Saldo habilitado. Ya puedes enviarle el aviso al cliente.");
+              }
+            }}
+          >
+            Habilitar el saldo
+          </button>
+        </div>
+      )}
+
       {pideValor && (
         <form
           className="mt-4 border border-neutral-200 bg-white p-4"
@@ -258,7 +322,7 @@ export function PanelPagos(p: Props) {
             e.preventDefault();
             const v = Number(valor);
             const pregunta =
-              `¿Confirmas ${medido ? "el valor con medidas confirmadas" : "el valor final de la propuesta"}: ${pesos(v)}?` +
+              `¿Confirmas ${medido ? "cambiar el valor final como excepción" : "el valor final de la propuesta"}: ${pesos(v)}?` +
               (valorActual ? `\n\nReemplaza ${pesos(valorActual)}. Un cobro abierto con el valor anterior ya no contará si el cliente lo paga.` : "");
             if (window.confirm(pregunta)) {
               hacer(() => ponerValorFinal(p.leadId, v, medido, motivo), "Valor guardado.", () => {
@@ -269,8 +333,7 @@ export function PanelPagos(p: Props) {
           }}
         >
           <label htmlFor="valor" className={rotulo}>
-            {valorActual ? "Corregir: " : ""}
-            {medido ? "Valor final con medidas confirmadas" : "Valor final de la propuesta"}
+            {medido ? "Corregir el valor final (excepción)" : `${valorActual ? "Corregir: " : ""}Valor final de la propuesta`}
           </label>
           <div className="mt-2 flex gap-2">
             <input
@@ -296,8 +359,9 @@ export function PanelPagos(p: Props) {
             onChange={(e) => setMotivo(e.target.value)}
           />
           <p className="mt-1 text-xs text-ink-muted">
-            {valor ? `${pesos(Number(valor))}. ` : ""}Normalmente lo pone Operflow; aquí solo gerencia lo corrige a mano. Con esto se calcula{" "}
-            {medido ? "el saldo" : "el anticipo"}.{p.operflow.proyectoId ? " Operflow recibirá el aviso del cambio." : ""}
+            {valor ? `${pesos(Number(valor))}. ` : ""}{medido
+              ? "El cliente ya aceptó un valor y pagó el anticipo: cámbialo solo si lo acordaste con el cliente. Con esto se calcula el saldo."
+              : "Normalmente lo pone Operflow; aquí solo gerencia lo corrige a mano. Con esto se calcula el anticipo."}{p.operflow.proyectoId ? " Operflow recibirá el aviso del cambio." : ""}
           </p>
         </form>
       )}

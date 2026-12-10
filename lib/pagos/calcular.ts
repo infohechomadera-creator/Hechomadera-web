@@ -2,7 +2,7 @@
  * Cobros por lead (W5): qué toca pagar ahora y cuánto. Funciones puras, sin red ni base.
  *  - Diseño: precio fijo por producto (tabla de precios vigente de la ciudad).
  *  - Anticipo: `anticipo_pct`% del valor final de la propuesta − lo pagado por el diseño.
- *  - Saldo: valor final con medidas confirmadas − (diseño + anticipo pagados). Sin tolerancia.
+ *  - Saldo: valor final (el corregido por gerencia, si lo hay) − lo pagado. Se habilita al pasar control de calidad.
  * Todos los valores son pesos colombianos enteros. El navegador nunca manda montos.
  */
 import type { Producto, TablaPrecios } from "@/lib/precios/tipos";
@@ -21,6 +21,8 @@ export interface LeadParaCobro {
   estado: string;
   valor_final: number | null;
   valor_final_medido: number | null;
+  /** El proyecto pasó control de calidad (o gerencia lo habilitó): ya se puede cobrar el saldo. */
+  saldo_habilitado: boolean;
   operflow_estado: string | null;
   datos_borrados: boolean;
   /** Hay un pago devuelto o en revisión sin resolver: no se cobra nada más hasta que gerencia lo vea. */
@@ -35,7 +37,7 @@ export type Pagado = Record<TipoCobro, number>;
 export type MotivoSinCobro =
   | "pagado_todo"
   | "espera_propuesta"
-  | "espera_medidas"
+  | "espera_entrega"
   | "cerrado"
   | "sin_monto"
   | "en_revision"
@@ -46,7 +48,7 @@ export type SiguienteCobro = { ok: true; tipo: TipoCobro; monto: number } | { ok
 export const MOTIVO_SIN_COBRO: Record<MotivoSinCobro, string> = {
   pagado_todo: "Este proyecto ya está pagado por completo.",
   espera_propuesta: "El diseño ya está pagado. El siguiente pago se habilita cuando recibas la propuesta.",
-  espera_medidas: "El anticipo ya está pagado. El saldo se habilita cuando confirmemos las medidas.",
+  espera_entrega: "El anticipo ya está pagado. El saldo se habilita cuando tu proyecto pase el control de calidad, antes de la entrega.",
   cerrado: "Este enlace de pago ya no está activo.",
   sin_monto: "No hay un valor pendiente por pagar. Escríbenos si tienes dudas.",
   en_revision: "Estamos revisando un pago de este proyecto. Escríbenos por WhatsApp antes de pagar.",
@@ -63,8 +65,8 @@ export function montoAnticipo(valorFinal: number, anticipoPct: number, yaPagado:
   return Math.round((valorFinal * anticipoPct) / 100) - yaPagado;
 }
 
-export function montoSaldo(valorMedido: number, pagado: Pagado): number {
-  return valorMedido - pagado.diseno - pagado.anticipo - pagado.saldo;
+export function montoSaldo(valor: number, pagado: Pagado): number {
+  return valor - pagado.diseno - pagado.anticipo - pagado.saldo;
 }
 
 export function siguienteCobro(
@@ -81,6 +83,7 @@ export function siguienteCobro(
   const conMonto = (tipo: TipoCobro, monto: number): SiguienteCobro =>
     Number.isSafeInteger(monto) && monto > 0 ? { ok: true, tipo, monto } : { ok: false, motivo: "sin_monto" };
 
+  const valorSaldo = lead.valor_final_medido ?? lead.valor_final;
   switch (lead.pago_estado) {
     case "nada":
       // Cada cobro pide lo que falta de su tipo (abonos netos), igual que monto_esperado() en la base.
@@ -89,11 +92,11 @@ export function siguienteCobro(
       if (!lead.valor_final) return { ok: false, motivo: "espera_propuesta" };
       return conMonto("anticipo", montoAnticipo(lead.valor_final, tabla.anticipo_pct, pagado.diseno + pagado.anticipo));
     case "anticipo":
-      if (!lead.valor_final_medido) return { ok: false, motivo: "espera_medidas" };
-      return conMonto("saldo", montoSaldo(lead.valor_final_medido, pagado));
+      if (!lead.saldo_habilitado) return { ok: false, motivo: "espera_entrega" };
+      return conMonto("saldo", valorSaldo ? montoSaldo(valorSaldo, pagado) : 0);
     default: {
       // Saldo ya pagado; si después hubo una devolución y falta plata, se cobra lo que falta (igual que la base).
-      const falta = lead.valor_final_medido ? montoSaldo(lead.valor_final_medido, pagado) : 0;
+      const falta = lead.saldo_habilitado && valorSaldo ? montoSaldo(valorSaldo, pagado) : 0;
       return falta > 0 ? conMonto("saldo", falta) : { ok: false, motivo: "pagado_todo" };
     }
   }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PagarDiseno } from "@/components/payments/PagarDiseno";
 import { StartCheckoutButton } from "@/components/payments/StartCheckoutButton";
 import { leerCobroLead, nombreProducto, tituloCobro } from "@/lib/pagos/lead";
 import { MOTIVO_SIN_COBRO } from "@/lib/pagos/calcular";
@@ -35,17 +36,17 @@ export default async function PagoLeadPage({ params }: { params: Promise<{ token
     diseno: {
       titulo: `Paga el diseño de tu ${producto}`,
       cuerpo:
-        "Con este pago empezamos el diseño de tu proyecto y te enviamos la propuesta en máximo 48 horas. Si apruebas la propuesta, este valor se descuenta del anticipo.",
-      aviso: "El diseño no es reembolsable: si no lo apruebas, recibes el render y es tuyo.",
+        "Con este pago vamos a medir tu espacio en máximo 3 días hábiles y diseñamos con esas medidas. Después de medir, te enviamos la propuesta en máximo 48 horas. Si la apruebas, este valor se descuenta del anticipo.",
+      aviso: "Incluye la visita para medir. El diseño no es reembolsable: si no lo apruebas, recibes el render y es tuyo.",
     },
     anticipo: {
       titulo: `Anticipo de tu ${producto}`,
       cuerpo: "Con el anticipo empezamos la producción. Es un porcentaje del valor final de tu propuesta, menos el diseño que ya pagaste.",
-      aviso: "El saldo se calcula con las medidas confirmadas en tu espacio.",
+      aviso: "El saldo lo pagas cuando tu proyecto esté listo, antes de la entrega.",
     },
     saldo: {
       titulo: `Saldo de tu ${producto}`,
-      cuerpo: "Es lo que falta por pagar, calculado con las medidas confirmadas: valor final menos el diseño y el anticipo.",
+      cuerpo: "Es lo que falta por pagar: el valor final menos el diseño y el anticipo. Con este pago coordinamos la entrega y la instalación.",
       aviso: null,
     },
   } as const;
@@ -84,12 +85,22 @@ export default async function PagoLeadPage({ params }: { params: Promise<{ token
           </div>
 
           <div className="mt-6">
-            <StartCheckoutButton
-              label={`Pagar ${pesos(info.cobro.monto)} con Mercado Pago`}
-              title={`pago_${info.cobro.tipo}`}
-              unitPrice={info.cobro.monto}
-              pagoToken={token}
-            />
+            {info.cobro.tipo === "diseno" ? (
+              <PagarDiseno
+                label={`Pagar ${pesos(info.cobro.monto)} con Mercado Pago`}
+                monto={info.cobro.monto}
+                pagoToken={token}
+                ciudad={info.ciudad}
+                tieneDireccion={info.tieneDireccion}
+              />
+            ) : (
+              <StartCheckoutButton
+                label={`Pagar ${pesos(info.cobro.monto)} con Mercado Pago`}
+                title={`pago_${info.cobro.tipo}`}
+                unitPrice={info.cobro.monto}
+                pagoToken={token}
+              />
+            )}
           </div>
           {textos[info.cobro.tipo].aviso && <p className="mt-4 text-xs text-ink-muted">{textos[info.cobro.tipo].aviso}</p>}
           <p className="mt-2 text-xs text-ink-muted">

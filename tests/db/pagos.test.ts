@@ -28,6 +28,8 @@ async function volverASistema(tx: Tx) {
 const uno = async <T>(tx: Tx, sql: string, params: unknown[] = []) => (await tx.query<T>(sql, params)).rows[0];
 const contar = async (tx: Tx, sql: string, params: unknown[] = []) =>
   Number((await uno<{ n: number }>(tx, `select count(*)::int as n from (${sql}) t`, params)).n);
+/** Deja el saldo listo para cobrar (como cuando el proyecto pasa calidad). */
+const habilitar = (tx: Tx) => tx.query("update public.leads set saldo_habilitado_at = now() where id = $1", [IDS.leadA]);
 
 async function crearOrden(tx: Tx, id: string, tipo: string, lead: string | null, total: number) {
   await tx.query("insert into public.ordenes (id, tipo, lead_id, total_cop) values ($1, $2, $3, $4)", [id, tipo, lead, total]);
@@ -216,6 +218,9 @@ describe("anticipo, saldo, valor final y pago a mano", () => {
       expect(await uno(tx, "select pago_estado, estado from public.leads where id = $1", [IDS.leadA])).toEqual({ pago_estado: "anticipo", estado: "aprobado" });
       expect(await contar(tx, "select 1 from public.mensajes_operflow where mensaje = 'C'")).toBe(1);
       await tx.query(`select public.poner_valor_final('${IDS.leadA}', 21000000, true, '${IDS.gerencia}')`);
+      // El valor corregido no habilita el saldo: lo hace el control de calidad o gerencia.
+      expect(await uno(tx, `select public.monto_esperado('${IDS.leadA}', 'saldo') as m`)).toEqual({ m: null });
+      await habilitar(tx);
       await crearOrden(tx, "ord_rec3", "saldo", IDS.leadA, 14000000);
       await registrar(tx, "ord_rec3", 303, "approved", 14000000);
       expect((await uno<{ pago_estado: string }>(tx, "select pago_estado from public.leads where id = $1", [IDS.leadA])).pago_estado).toBe("saldo");
@@ -364,7 +369,7 @@ describe("no aprobó y borrar cliente", () => {
 
 describe("refuerzo: ningún lead queda pagado con plata faltante", () => {
   const valorFinal = (tx: Tx, v: number, medido: boolean) =>
-    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then((x) => x.r);
+    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then(async (x) => (medido && (await habilitar(tx)), x.r));
   const hastaAnticipo = async (tx: Tx) => {
     await crearOrden(tx, "ord_r_dis", "diseno", IDS.leadA, 300000);
     await registrar(tx, "ord_r_dis", 701, "approved", 300000);
@@ -471,7 +476,7 @@ describe("refuerzo: avisos de Operflow fuera de orden", () => {
     await como(db, sistema, async (tx) => {
       await crearOrden(tx, "ord_b3xx", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_b3xx", 803, "approved", 300000);
-      await tx.query("update public.leads set pago_estado = 'saldo', estado = 'aprobado', valor_final_medido = 1000000 where id = $1", [IDS.leadA]);
+      await tx.query("update public.leads set pago_estado = 'saldo', estado = 'aprobado', valor_final_medido = 1000000, saldo_habilitado_at = now() where id = $1", [IDS.leadA]);
       await tx.query(aviso("9", IDS.leadA, "valor_aceptado", "2026-11-19T12:00:00Z", 2_000_000));
       expect(Number((await uno<{ valor_final_medido: number }>(tx, "select valor_final_medido from public.leads where id = $1", [IDS.leadA])).valor_final_medido)).toBe(1_000_000);
     });
@@ -511,7 +516,7 @@ describe("refuerzo: borrado", () => {
 
 describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
   const valorFinal = (tx: Tx, v: number, medido: boolean) =>
-    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then((x) => x.r);
+    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then(async (x) => (medido && (await habilitar(tx)), x.r));
   const conDiseno = async (tx: Tx, mp: number) => {
     await crearOrden(tx, `ord_s${mp}`, "diseno", IDS.leadA, 300000);
     await registrar(tx, `ord_s${mp}`, mp, "approved", 300000);
@@ -668,7 +673,7 @@ describe("segundo refuerzo: leads cerrados, devueltos y valores", () => {
 
 describe("cuarto refuerzo: devoluciones de pagos que contaban", () => {
   const valorFinal = (tx: Tx, v: number, medido: boolean) =>
-    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then((x) => x.r);
+    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then(async (x) => (medido && (await habilitar(tx)), x.r));
   const reg = (tx: Tx, orden: string, mp: number, estado: string, monto: number, devuelto: number) =>
     uno<{ r: Record<string, unknown> }>(
       tx, `select public.registrar_pago('${orden}', ${mp}, '${estado}', ${monto}, 'COP', null, null, now(), false, ${devuelto}) as r`,
@@ -753,7 +758,7 @@ describe("cuarto refuerzo: devoluciones de pagos que contaban", () => {
 
 describe("detalles finales", () => {
   const valorFinal = (tx: Tx, v: number, medido: boolean) =>
-    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then((x) => x.r);
+    uno<{ r: Record<string, unknown> }>(tx, `select public.poner_valor_final('${IDS.leadA}', ${v}, ${medido}, '${IDS.gerencia}') as r`).then(async (x) => (medido && (await habilitar(tx)), x.r));
   const reg = (tx: Tx, orden: string, mp: number, estado: string, monto: number, devuelto: number) =>
     uno<{ r: Record<string, unknown> }>(
       tx, `select public.registrar_pago('${orden}', ${mp}, '${estado}', ${monto}, 'COP', null, null, now(), false, ${devuelto}) as r`,
@@ -797,7 +802,7 @@ describe("detalles finales", () => {
       await crearOrden(tx, "ord_u021", "diseno", IDS.leadA, 300000);
       await registrar(tx, "ord_u021", 2021, "approved", 300000);
       await valorFinal(tx, 20_000_000, false);
-      await tx.query("update public.leads set valor_final_medido = 7000000 where id = $1", [IDS.leadA]);
+      await tx.query("update public.leads set valor_final_medido = 7000000, saldo_habilitado_at = now() where id = $1", [IDS.leadA]);
       await crearOrden(tx, "ord_u022", "anticipo", IDS.leadA, 6_700_000);
       await registrar(tx, "ord_u022", 2022, "approved", 6_700_000);
       expect(await contar(tx, "select 1 from public.actividades where detalle like 'Con el anticipo pagado no queda saldo%'")).toBe(1);

@@ -22,7 +22,7 @@ const pillars = [
   },
   {
     title: "Todo desde donde estás",
-    body: "Cotizas, apruebas y pagas en línea. Sin filas, sin visitas innecesarias, sin perder tiempo. El proceso corre, tú decides.",
+    body: "Cotizas, apruebas y pagas en línea. Solo vamos a tu casa a medir y a instalar.",
   },
   {
     title: "Oficio real detrás",
@@ -145,7 +145,7 @@ export default function NosotrosPage() {
           ¿Quieres ver cómo quedaría tu espacio?
         </h2>
         <p className="mt-4 max-w-lg text-ink-muted leading-relaxed">
-          Empieza con una cotización. Sin compromiso, sin visitas innecesarias.
+          Empieza con una cotización, sin compromiso.
           Solo cuéntanos qué tienes en mente.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">

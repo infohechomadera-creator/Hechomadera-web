@@ -14,6 +14,8 @@ const e = vi.hoisted(() => ({
   fotosLlamadas: 0,
   cobro: { ok: true, tipo: "anticipo", monto: 6_700_000 } as Record<string, unknown>,
   esPrueba: false,
+  tieneDireccion: true,
+  clienteActualizado: [] as unknown[],
   correos: 0,
   correoOk: true,
   permitido: true,
@@ -31,7 +33,7 @@ vi.mock("@/lib/integracion/avisos-cliente", () => ({ avisoPermitido: async () =>
 vi.mock("@/lib/limite", () => ({ dentroDelLimite: async () => e.dentro }));
 vi.mock("@/lib/borrado", () => ({ borrarFotosDelCliente: async () => (e.fotosLlamadas++, e.fotosOk) }));
 vi.mock("@/lib/integracion/salida", () => ({ enviarPendientes: async () => ({ enviados: 0, pendientes: 0, fallidos: 0, conectado: false }) }));
-vi.mock("@/lib/pagos/lead", () => ({ leerCobroLead: async () => ({ leadId: LEAD, producto: "cocina", ciudad: "Barranquilla", cobro: e.cobro, esPrueba: e.esPrueba }) }));
+vi.mock("@/lib/pagos/lead", () => ({ leerCobroLead: async () => ({ leadId: LEAD, producto: "cocina", ciudad: "Barranquilla", cobro: e.cobro, esPrueba: e.esPrueba, tieneDireccion: e.tieneDireccion }) }));
 vi.mock("@/lib/supabase/servidor", () => ({
   clienteUsuario: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: UID } } }) },
@@ -40,6 +42,9 @@ vi.mock("@/lib/supabase/servidor", () => ({
       const q = {
         select: (c: string) => ((columnas = c), q),
         eq: () => q,
+        is: () => q,
+        update: (c: unknown) => ((columnas = "update"), e.clienteActualizado.push(c), q),
+        then: (r: (v: unknown) => unknown) => r({ data: e.visible ? [{ id: "cli-1" }] : [], error: null }),
         maybeSingle: async () => ({ data: e.visible ? (columnas === "id" ? { id: LEAD } : e.lead) : null }),
       };
       return q;
@@ -51,7 +56,7 @@ vi.mock("@/lib/supabase/servidor", () => ({
   }),
 }));
 
-import { borrarCliente, enviarAvisoCliente, marcarPagoManual, noAprobo, ponerValorFinal, reenviarOperflow, resolverPago } from "@/app/admin/leads/acciones";
+import { borrarCliente, enviarAvisoCliente, habilitarSaldo, marcarPagoManual, noAprobo, ponerDireccion, ponerValorFinal, reenviarOperflow, resolverPago } from "@/app/admin/leads/acciones";
 
 beforeEach(() => {
   e.rol = "gerencia";
@@ -63,6 +68,8 @@ beforeEach(() => {
   e.fotosLlamadas = 0;
   e.cobro = { ok: true, tipo: "anticipo", monto: 6_700_000 };
   e.esPrueba = false;
+  e.tieneDireccion = true;
+  e.clienteActualizado.length = 0;
   e.correos = 0;
   e.correoOk = true;
   e.permitido = true;
@@ -245,5 +252,36 @@ describe("W8: arreglos del validador en las acciones", () => {
     e.respuesta = { ok: true, alertas: ["autorizacion_vieja"] };
     expect(await noAprobo(LEAD)).toEqual({ ok: true });
     expect(e.alertasGerencia).toEqual([{ alertas: ["autorizacion_vieja"], leadId: LEAD }]);
+  });
+});
+
+describe("medidas antes de diseñar (2026-12-10)", () => {
+  it("el pago del diseño a mano espera a que haya dirección", async () => {
+    e.cobro = { ok: true, tipo: "diseno", monto: 300_000 };
+    e.tieneDireccion = false;
+    expect(await marcarPagoManual(LEAD, "transferencia", 300_000)).toMatchObject({ ok: false });
+    expect(e.rpc).toHaveLength(0);
+    e.tieneDireccion = true;
+    expect(await marcarPagoManual(LEAD, "transferencia", 300_000)).toEqual({ ok: true });
+  });
+
+  it("el asesor guarda la dirección de su lead; una que no sirve o de un lead ajeno, no", async () => {
+    e.rol = "asesor";
+    expect(await ponerDireccion(LEAD, "Cra 5")).toMatchObject({ ok: false });
+    e.visible = false;
+    expect(await ponerDireccion(LEAD, "Carrera 5 # 22-10")).toMatchObject({ ok: false });
+    expect(e.clienteActualizado).toHaveLength(0);
+    e.visible = true;
+    expect(await ponerDireccion(LEAD, " Carrera 5 #  22-10 ")).toEqual({ ok: true });
+    expect(e.clienteActualizado).toEqual([{ direccion: "Carrera 5 # 22-10" }]);
+  });
+
+  it("solo gerencia habilita el saldo a mano", async () => {
+    e.rol = "asesor";
+    expect(await habilitarSaldo(LEAD)).toMatchObject({ ok: false });
+    expect(e.rpc).toHaveLength(0);
+    e.rol = "gerencia";
+    expect(await habilitarSaldo(LEAD)).toEqual({ ok: true });
+    expect(e.rpc).toEqual([{ fn: "habilitar_saldo", args: { p_lead: LEAD, p_autor: UID } }]);
   });
 });

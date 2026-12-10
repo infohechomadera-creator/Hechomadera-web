@@ -109,7 +109,7 @@ export function calcularSaldo(valorFinalRecalculado: number, totalPagado: number
 }
 
 /**
- * Devolución si tras medir el cliente no acepta el valor ajustado:
+ * Solo proyectos con el orden viejo (medidas después del anticipo): devolución si el cliente no acepta el valor ajustado:
  * el anticipo menos la visita de medición. El diseño no se devuelve.
  */
 export function calcularDevolucionTrasMedicion(anticipoPagado: number, costoVisita: number): number {

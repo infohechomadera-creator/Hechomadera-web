@@ -45,6 +45,7 @@ type Lead = {
     nombre: string;
     telefono: string | null;
     email: string | null;
+    direccion: string | null;
     autorizacion_datos_at: string;
     autorizacion_version: string;
     datos_borrados_at: string | null;
@@ -54,6 +55,7 @@ type Lead = {
   pago_token: string;
   valor_final: number | null;
   valor_final_medido: number | null;
+  saldo_habilitado_at: string | null;
   operflow_proyecto_id: string | null;
   operflow_etapa: string | null;
   operflow_estado: string | null;
@@ -98,7 +100,7 @@ export default async function AdminLeadPage({ params }: { params: Promise<{ id: 
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "id, ciudad, estado, pago_estado, asesor_id, proximo_contacto, rango_min, rango_max, configuracion, creado_at, producto, pago_token, valor_final, valor_final_medido, operflow_proyecto_id, operflow_etapa, operflow_estado, operflow_url_propuesta, operflow_etapa_estado, operflow_etapa_orden, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_anticipo, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, clientes(nombre, telefono, email, autorizacion_datos_at, autorizacion_version, datos_borrados_at), archivos(ruta)",
+      "id, ciudad, estado, pago_estado, asesor_id, proximo_contacto, rango_min, rango_max, configuracion, creado_at, producto, pago_token, valor_final, valor_final_medido, saldo_habilitado_at, operflow_proyecto_id, operflow_etapa, operflow_estado, operflow_url_propuesta, operflow_etapa_estado, operflow_etapa_orden, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_anticipo, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, clientes(nombre, telefono, email, direccion, autorizacion_datos_at, autorizacion_version, datos_borrados_at), archivos(ruta)",
     )
     .eq("id", id)
     .maybeSingle<Lead>();
@@ -143,6 +145,7 @@ export default async function AdminLeadPage({ params }: { params: Promise<{ id: 
           estado: lead.estado,
           valor_final: lead.valor_final == null ? null : Number(lead.valor_final),
           valor_final_medido: lead.valor_final_medido == null ? null : Number(lead.valor_final_medido),
+          saldo_habilitado: Boolean(lead.saldo_habilitado_at),
           operflow_estado: lead.operflow_estado,
           datos_borrados: datosBorrados,
           pago_en_revision: (pagos ?? []).some((x) => (x.estado === "devuelto" || x.estado === "revisar") && !x.resuelto_at),
@@ -234,6 +237,8 @@ export default async function AdminLeadPage({ params }: { params: Promise<{ id: 
         cobro={cobro.ok ? { tipo: cobro.tipo, monto: cobro.monto } : { motivo: MOTIVO_SIN_COBRO[cobro.motivo] }}
         valorFinal={lead.valor_final == null ? null : Number(lead.valor_final)}
         valorMedido={lead.valor_final_medido == null ? null : Number(lead.valor_final_medido)}
+        saldoHabilitado={Boolean(lead.saldo_habilitado_at)}
+        direccion={datosBorrados ? null : (cli?.direccion ?? "")}
         pagos={(pagos ?? []).map((x) => ({
           id: x.id,
           tipo: x.tipo,

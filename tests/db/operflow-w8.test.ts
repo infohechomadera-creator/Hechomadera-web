@@ -255,3 +255,119 @@ describe("W8 · arreglos del validador en la base", () => {
     }
   });
 });
+
+describe("medidas antes de diseñar (contrato v0.4, 2026-12-10)", () => {
+  const calidad = (tx: Tx, estado = "terminada", fecha?: string) =>
+    aviso(tx, "etapa_cambiada", { etapa_clave: "calidad", orden: 13 }, { etapa: "Control de calidad", estado, fecha });
+  const saldo = async (tx: Tx) => (await uno<{ m: string | null }>(tx, "select public.monto_esperado($1, 'saldo') as m", [IDS.leadA])).m;
+  async function conAnticipo(tx: Tx, mp: number) {
+    await conProyecto(tx, mp);
+    await aviso(tx, "propuesta_lista", { valor_final: 20_000_000 });
+    await pagar(tx, "anticipo", mp + 1, 6_700_000);
+  }
+
+  it("el saldo se habilita al terminar calidad, con el valor de la propuesta", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 60);
+      expect(await saldo(tx)).toBeNull();
+      expect(await calidad(tx, "en_curso")).toMatchObject({ cliente: null });
+      expect(await saldo(tx)).toBeNull();
+      expect(await calidad(tx)).toMatchObject({ ok: true, alertas: [], cliente: "saldo_listo" });
+      expect(Number(await saldo(tx))).toBe(13_000_000);
+      // Reabrir y volver a terminar calidad no avisa otra vez ni quita el saldo.
+      expect(await calidad(tx, "en_curso")).toMatchObject({ cliente: null });
+      expect(await calidad(tx)).toMatchObject({ cliente: null });
+      expect(Number(await saldo(tx))).toBe(13_000_000);
+      expect(await pagar(tx, "saldo", 62, 13_000_000)).toMatchObject({ ok: true });
+      expect(await lead(tx, "pago_estado")).toEqual({ pago_estado: "saldo" });
+    });
+  });
+
+  it("un pago de saldo antes de calidad no cuenta", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 63);
+      await pagar(tx, "saldo", 65, 13_000_000);
+      expect(await lead(tx, "pago_estado")).toEqual({ pago_estado: "anticipo" });
+    });
+  });
+
+  it("antes del anticipo (avisa a gerencia), o con el proyecto cancelado, calidad no habilita nada", async () => {
+    await como(db, sistema, async (tx) => {
+      await conProyecto(tx, 66);
+      expect(await calidad(tx)).toMatchObject({ alertas: ["revisar_aviso"], cliente: null });
+      expect(await lead(tx, "saldo_habilitado_at")).toEqual({ saldo_habilitado_at: null });
+    });
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 67);
+      await aviso(tx, "cancelado", {});
+      expect(await calidad(tx)).toMatchObject({ cliente: null });
+      expect(await calidad(tx, "terminada", "2020-01-01T00:00:00Z")).toMatchObject({ viejo: true });
+      expect(await lead(tx, "saldo_habilitado_at")).toEqual({ saldo_habilitado_at: null });
+    });
+  });
+
+  it("si el aviso de calidad llega tarde (después de uno más nuevo), igual habilita el saldo", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 69);
+      await aviso(tx, "etapa_cambiada", { etapa_clave: "despacho", orden: 14 }, { etapa: "Despacho", estado: "en_curso", fecha: "2099-01-02T00:00:00Z" });
+      expect(await calidad(tx, "terminada", "2099-01-01T00:00:00Z")).toMatchObject({ viejo: false, cliente: "saldo_listo" });
+      expect(await lead(tx, "operflow_etapa")).toEqual({ operflow_etapa: "Despacho" });
+      expect(Number(await saldo(tx))).toBe(13_000_000);
+    });
+  });
+
+  it("orden viejo: con el valor con medidas sin responder, calidad no habilita y avisa a gerencia", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 71);
+      await aviso(tx, "valor_ajustado", { ajuste_id: "aj-9", url_ajuste: "https://operflow.test/a/9", valor_final: 22_000_000 }, { estado: "por_responder" });
+      expect(await calidad(tx)).toMatchObject({ alertas: ["revisar_aviso"], cliente: null });
+      expect(await saldo(tx)).toBeNull();
+    });
+  });
+
+  it("orden viejo: si gerencia pone el valor a mano, deja de esperar al cliente y el saldo se puede cobrar", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 77);
+      await aviso(tx, "valor_ajustado", { ajuste_id: "aj-10", url_ajuste: "https://operflow.test/a/10", valor_final: 22_000_000 }, { estado: "por_responder" });
+      await tx.query("select public.poner_valor_final($1, 21500000, true, $2, 'acordado por teléfono')", [IDS.leadA, IDS.gerencia]);
+      expect(await lead(tx, "operflow_ajuste_estado, operflow_url_ajuste")).toEqual({ operflow_ajuste_estado: "aceptado", operflow_url_ajuste: null });
+      expect(await saldo(tx)).toBeNull();
+      expect(await calidad(tx)).toMatchObject({ alertas: [], cliente: "saldo_listo" });
+      expect(Number(await saldo(tx))).toBe(14_500_000);
+    });
+  });
+
+  it("gerencia habilita a mano; el asesor no, ni antes del anticipo", async () => {
+    const habilitar = (tx: Tx, autor: string) => uno<{ r: R & { motivo?: string } }>(tx, "select public.habilitar_saldo($1, $2) as r", [IDS.leadA, autor]).then((x) => x.r);
+    await como(db, sistema, async (tx) => {
+      await conProyecto(tx, 73);
+      expect(await habilitar(tx, IDS.gerencia)).toMatchObject({ ok: false, motivo: "estado" });
+      await aviso(tx, "propuesta_lista", { valor_final: 20_000_000 });
+      await pagar(tx, "anticipo", 74, 6_700_000);
+      expect(await habilitar(tx, IDS.asesorA)).toMatchObject({ ok: false, motivo: "no_autorizado" });
+      expect(await habilitar(tx, IDS.gerencia)).toMatchObject({ ok: true });
+      expect(Number(await saldo(tx))).toBe(13_000_000);
+    });
+  });
+
+  it("la corrección de gerencia cambia el saldo, pero no lo habilita", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 75);
+      await tx.query("select public.poner_valor_final($1, 21000000, true, $2, 'acordado con el cliente')", [IDS.leadA, IDS.gerencia]);
+      expect(await saldo(tx)).toBeNull();
+      await calidad(tx);
+      expect(Number(await saldo(tx))).toBe(14_000_000);
+    });
+  });
+
+  it("nadie con sesión cambia saldo_habilitado_at ni llama las funciones del saldo", async () => {
+    for (const id of [IDS.gerencia, IDS.asesorA]) {
+      await expect(
+        como(db, { tipo: "usuario", id }, (tx) => tx.query("update public.leads set saldo_habilitado_at = now() where id = $1", [IDS.leadA])),
+      ).rejects.toThrow(/lo cambia solo el sistema/);
+      for (const sql of [`select public.habilitar_saldo('${IDS.leadA}', '${id}')`, `select public.saldo_por_calidad('${IDS.leadA}')`]) {
+        await expect(como(db, { tipo: "usuario", id }, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/);
+      }
+    }
+  });
+});

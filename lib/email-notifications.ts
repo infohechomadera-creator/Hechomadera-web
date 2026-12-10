@@ -327,7 +327,7 @@ export async function avisarPagoLead({ leadId, tipo, monto }: { leadId: string; 
   if (cli?.email && !cli.datos_borrados_at) {
     const siguiente =
       tipo === "diseno"
-        ? "Nuestro equipo empieza tu diseño. Te enviaremos la propuesta en máximo 48 horas."
+        ? "Te escribiremos para acordar la visita: vamos a medir tu espacio en máximo 3 días hábiles. Después de medir, te enviamos la propuesta en máximo 48 horas."
         : tipo === "anticipo"
           ? "Con este anticipo empezamos la producción. Te contaremos cada avance."
           : "Tu proyecto quedó pagado por completo. ¡Gracias por confiar en Hechomadera!";
@@ -417,7 +417,7 @@ const MOTIVO_OPERFLOW: Record<string, string> = {
   sin_cobro: "Operflow mandó un valor de propuesta con el que no queda anticipo por cobrar. Revisar el valor.",
   anticipo_distinto: "El anticipo que calculó Operflow no coincide con el de la web. Se cobra el de la web; revisar con Operflow.",
   saldo_distinto: "El saldo que calculó Operflow no coincide con el de la web. Se cobra el de la web; revisar con Operflow.",
-  saldo_negativo: "El valor con medidas aceptado no deja saldo: el cliente ya pagó eso o más. Devolver la diferencia si corresponde.",
+  saldo_negativo: "El proyecto llegó al cobro del saldo, pero no queda saldo: el cliente ya pagó el valor o más. Devolver la diferencia si corresponde.",
   devolucion_pendiente: "Operflow canceló el proyecto. Los cobros quedaron bloqueados. Gerencia hace la devolución que corresponda en Mercado Pago.",
   reactivado: "Operflow reactivó el proyecto. Se reabrieron los cobros. Revisar si había una devolución en curso.",
   revisar_aviso: "Llegó un aviso de Operflow que no encaja con el estado del lead. Revisar el historial.",
@@ -463,6 +463,8 @@ type LeadParaCliente = {
   operflow_url_ajuste: string | null;
   operflow_valor_ajustado: number | null;
   operflow_ajuste_vence_en: string | null;
+  /** "aceptado" solo en proyectos con el orden viejo (medidas después del anticipo). */
+  operflow_ajuste_estado?: string | null;
   clientes: { nombre: string; email: string | null; telefono: string | null; datos_borrados_at: string | null } | null;
 };
 
@@ -517,7 +519,12 @@ function partesAvisoCliente(
     case "saldo_listo":
       return {
         asunto: "Ya puedes pagar el saldo — Hechomadera",
-        lineas: [hola, "gracias por aceptar el valor con medidas.", monto ? `El saldo es de ${formatCOP(monto)}.` : "", "Puedes pagarlo en tu enlace."].filter(Boolean),
+        lineas: [
+          hola,
+          l.operflow_ajuste_estado === "aceptado" ? "gracias por aceptar el valor con medidas." : "tu cocina pasó el control de calidad y está lista para la entrega.",
+          monto ? `El saldo es de ${formatCOP(monto)}.` : "",
+          "Puedes pagarlo en tu enlace. Con el pago coordinamos la entrega y la instalación.",
+        ].filter(Boolean),
         botones: [{ href: enlacePagina, texto: "Pagar el saldo" }],
       };
     case "render":
@@ -538,7 +545,7 @@ export async function armarAvisoCliente(tipo: AvisoCliente, leadId: string) {
   const { data } = await clienteSistema()
     .from("leads")
     .select(
-      "ciudad, pago_token, valor_final, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_vence_en, clientes(nombre, email, telefono, datos_borrados_at)",
+      "ciudad, pago_token, valor_final, operflow_url_render, operflow_render_vence_en, operflow_propuesta_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, clientes(nombre, email, telefono, datos_borrados_at)",
     )
     .eq("id", leadId)
     .maybeSingle<LeadParaCliente>();

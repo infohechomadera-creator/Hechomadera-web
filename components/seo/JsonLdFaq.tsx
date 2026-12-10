@@ -18,7 +18,7 @@ export function JsonLdFaq() {
     },
     {
       q: "¿Cuánto tiempo tarda fabricar un closet o una cocina integral a medida?",
-      a: "El proceso completo — diseño, renders, visita técnica, fabricación e instalación — toma entre 5 y 7 semanas según la complejidad y la ciudad. Proyectos más pequeños como closets o muebles de baño pueden estar listos en 3 semanas. Un asesor te confirma los tiempos exactos en la cotización.",
+      a: "El proceso completo — visita para medir, diseño, renders, fabricación e instalación — toma entre 5 y 7 semanas según la complejidad y la ciudad. Proyectos más pequeños como closets o muebles de baño pueden estar listos en 3 semanas. Un asesor te confirma los tiempos exactos en la cotización.",
     },
     {
       q: "¿Ofrecen servicio de diseño y renders antes de fabricar?",
@@ -30,7 +30,7 @@ export function JsonLdFaq() {
     },
     {
       q: "¿Cómo funciona el proceso de cotización de carpintería a medida?",
-      a: "Es 100% digital: 1) Nos cuentas tu proyecto por WhatsApp o formulario. 2) En 24-48 horas recibes propuesta con precio y renders. 3) Confirmas con abono del 35% online (Mercado Pago). 4) Visita técnica para medidas exactas. 5) Fabricación en 3-5 semanas. 6) Instalación y pago del saldo. Sin sorpresas.",
+      a: "Todo se hace en línea, menos la medición y la instalación: 1) Nos cuentas tu proyecto por WhatsApp o en la web. 2) Pagas el diseño y vamos a medir tu espacio en máximo 3 días hábiles. 3) En máximo 48 horas después de medir recibes la propuesta con precio y renders. 4) La apruebas con el anticipo del 35% (Mercado Pago), menos lo que pagaste por el diseño. 5) Fabricamos en 3-5 semanas. 6) Pagas el saldo, entregamos e instalamos.",
     },
   ];
 

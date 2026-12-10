@@ -341,3 +341,34 @@
 - 2026-12-02: **avisos Operflow → web comprobados**. Claude creó un lead ficticio "Prueba Claude avisos" (`531993b9…`, Barranquilla), registró el diseño a mano y llegó a Operflow (`0fd9bc33…`). Puso Visita en curso, reenvió desde Equipo el aviso que había fallado antes del Redeploy y la web lo recibió ("Etapa 1: Visita · en curso", 11:51). Después borró lead, cliente, orden, pago, mensaje y aviso en la web, y el proyecto y 2 notificaciones en Operflow. Copia en `respaldos/lead-prueba-avisos-2026-12-02.md`.
 - Hallazgo (celular): en pantalla angosta, el botón flotante de WhatsApp tapa el botón "Siguiente" del configurador; al pulsarlo se abre WhatsApp. Mejora propuesta: subir el botón flotante o esconderlo dentro del configurador.
 - 2026-12-02 (mejora 6, aprobada por Alberto): **WhatsApp ya no tapa "Siguiente"**. Medido: a 375 px no se tocaban (el botón ya iba alto, `bottom-36`); el choque era entre ~640 y ~900 px de ancho (celulares grandes o acostados, tabletas), donde el botón bajaba a la esquina (`sm:bottom-6`) encima de la barra del configurador. Ahora en `/cocinas/configurar` el botón se queda alto en todos los anchos; en las demás páginas sigue igual (`components/layout/WhatsAppFloat.tsx`, prueba `tests/whatsapp-float.test.ts`). El aviso de cookies no choca con sus botones. Revertir: quitar la ruta de `RUTAS_CON_BARRA_ABAJO`.
+- 2026-12-09 (mensaje G, asesor asignado): la web ya envía G a Operflow (PR #6, fusionado por Alberto; deploy de producción `71a9f63` correcto). Claude aplicó la migración `20261209000100_mensaje_g_asesor.sql` en el Supabase de la web (SQL Editor, desde Chrome): acepta 'G' en `mensajes_operflow` y `eventos_integracion`, y crea la función `encolar_mensaje_g` y el disparador `leads_encolar_g` (cuando cambia `asesor_id`). No cambia ni borra datos, así que no hubo copia previa. Comprobado: disparador presente y restricción con 'G'. Revertir: `drop trigger leads_encolar_g on public.leads; drop function public.encolar_mensaje_g();` y volver la restricción a A, C, E, F.
+
+### 2026-12-10 — Demo para el socio de Alberto (con su sí: 4 clientes ficticios en la web y en Operflow, pagos simulados a mano)
+| Servicio | Qué se hizo | Cómo revertir |
+| --- | --- | --- |
+| hechomadera.com (producción) | 4 leads ficticios: Laura `b9da5c26…` (nuevo), Andrés `8f0ad777…` (propuesta enviada), Marta `8b45dc35…` (aprobado, en fabricación), Carlos `cf4e3489…` (no aprobó). Celulares inventados, sin correo. Diseño $300.000 a mano en Andrés, Marta y Carlos; anticipo $4.598.124 a mano en Marta. Asignados a Asesor Prueba (menos Laura) | Borrarlos después de la demo, con copia previa y sí de Alberto |
+| Operflow (producción) | Llegaron solos por A: Andrés `b8cc57c7…`, Marta `e893f7d2…`, Carlos `ef5ed821…` (en biblioteca). Render de muestra, despiece y .skp ficticios; propuestas aceptada (Marta) y vigente (Andrés); valor con medidas $14.446.080 aceptado; Marta en Ensamble | Igual: borrar con copia previa |
+- Los avisos de confirmación (`window.confirm`) de pagos, "No aprobó" y aceptación se respondieron "sí" desde la consola. La casilla de autorización de datos se marcó solo para estas personas ficticias.
+- Página para el socio y guion en `docs/demo-socio/`.
+- Hallazgo: la galería de la portada usa fotos al azar de `picsum.photos` (`app/page.tsx:256`), no trabajos reales.
+
+### 2026-12-10 — La toma de medidas va antes del diseño (pedido y aprobado por Alberto)
+**Motivo:** que el diseño salga con medidas reales y no haya que corregirlo después por medidas que el cliente omitió.
+
+| Tema | Decisión |
+| --- | --- |
+| Orden | Paga el diseño → toma de medidas → diseño → propuesta → anticipo → contrato → fabricación → saldo → entrega |
+| Plazos | Visita en máximo 3 días hábiles tras el pago; propuesta en máximo 48 horas después de medir |
+| Costo de la visita | Incluido en el precio del diseño |
+| Quién mide | El arquitecto supervisor de cada ciudad |
+| El cliente no se deja medir | No se diseña y el diseño no se devuelve |
+| Saldo | Se habilita cuando Control de calidad queda terminada en Operflow, antes del despacho. Valor final de la propuesta menos lo pagado |
+| Cambiar el valor tras el anticipo | Solo gerencia, como excepción |
+| Proyectos en curso | Los que ya tienen propuesta o anticipo terminan con el orden viejo |
+
+- Contrato v0.4 (sin cambios de formato). Operflow: hito O11, rama `o11-medidas-antes`. Web: rama `medidas-antes-de-diseno`.
+- La web pide la dirección antes de cobrar el diseño (obligatoria, también para registrarlo a mano). El enlace de pago nunca la muestra. Autorización de datos `2026-12-10-v1`.
+- Reemplaza lo dicho antes sobre el saldo (valor con medidas aceptado, devolución menos la visita), que queda solo para el orden viejo.
+- **Publicación antes de la demo (Alberto, 2026-12-10).** SQL `20261210000100_medidas_antes.sql` aplicado en el Supabase de la web (SQL Editor, huella comprobada). Copia: `respaldos/2026-12-10-antes-medidas-antes.md`. Revertir: notas al inicio del SQL. Faltan las dos fusiones y el SQL de Operflow.
+- Textos nuevos aprobados por Alberto el 2026-12-10. Pendiente de consultar con un abogado: no devolver el diseño a quien no se deja medir (derecho de retracto).
+- **Nada está en producción**: Alberto da el paso en los dos proyectos el mismo día, después de la demo al socio.
