@@ -4,7 +4,7 @@
 - **Lead:** persona interesada que dejó sus datos en el configurador.
 - **Filtro:** el pago del diseño. Solo los leads que pagan pasan a Operflow.
 - **Anticipo:** 35% del valor final menos el diseño ya pagado. Se paga al aprobar el diseño.
-- **Saldo:** lo que falta, con el valor recalculado tras confirmar medidas.
+- **Saldo:** lo que falta del valor final. Se cobra al pasar el control de calidad.
 - **RLS:** reglas de la base de datos que deciden qué filas ve cada usuario.
 - **Webhook:** aviso automático que un servicio (Mercado Pago, Operflow) envía a la web.
 - **Contrato:** acuerdo de mensajes entre la web y Operflow (`docs/CONTRATO-INTEGRACION.md`).

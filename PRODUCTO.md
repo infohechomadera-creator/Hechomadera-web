@@ -1,12 +1,12 @@
 # Hechomadera-web: definición de producto
 
-La puerta de entrada y el centro comercial de Hechomadera, una carpintería digital (casi 100% remota, excepto la instalación): el cliente configura su cocina, ve un rango de precio, paga el diseño y queda como lead en el CRM.
+La puerta de entrada y el centro comercial de Hechomadera, una carpintería digital (casi 100% remota, excepto la medición y la instalación): el cliente configura su cocina, ve un rango de precio, paga el diseño y queda como lead en el CRM.
 
 ## Misión
-Que un cliente pueda pasar de "quiero una cocina" a "pagué mi diseño" desde el celular, sin visitas previas, con un precio claro y honesto.
+Que un cliente pueda pasar de "quiero una cocina" a "pagué mi diseño" desde el celular, con un precio claro y honesto.
 
 ## Visión
-Operar en varias ciudades de Colombia y luego en otros países, con el mismo flujo: configurar, pagar el diseño, aprobar, producir e instalar.
+Operar en varias ciudades de Colombia y luego en otros países, con el mismo flujo: configurar, pagar el diseño, medir, aprobar, producir e instalar.
 
 ## Problema
 El cliente no sabe cuánto cuesta una cocina a medida ni cómo empezar; la carpintería pierde tiempo diseñando para quien no compra. Pagar el diseño filtra a los clientes serios.
@@ -36,12 +36,12 @@ Integración con WhatsApp (el asesor comparte el enlace a mano), agenda sincroni
 
 ## Métricas de éxito (y plazo)
 - W7: de 3 a 5 leads reales recorren el flujo completo (configurador → pago del diseño → Operflow → anticipo).
-- Propuesta al cliente en máximo 48 horas después de pagar el diseño.
+- Visita para medir en máximo 3 días hábiles después de pagar el diseño, y propuesta en máximo 48 horas después de medir.
 - Por confirmar con Alberto: tasa de conversión objetivo (lead → diseño pagado → anticipo) y plazo.
 
 ## Negocio (cómo crea o ahorra dinero)
 - El cliente paga el diseño (precio fijo por producto; cocina $300.000 COP), que se descuenta del anticipo si aprueba.
-- Anticipo del 35% del valor final al aprobar el diseño; saldo sobre el valor recalculado con medidas confirmadas (sin tolerancia).
+- Anticipo del 35% del valor final al aprobar el diseño; saldo (valor final menos lo pagado) al pasar el control de calidad, antes de la entrega.
 - Si no aprueba: el diseño no se devuelve, recibe solo el render, es suyo y se borran sus datos.
 - Marketplace de la tienda a precio fijo (ya existe).
 - Facturas por fuera del sistema; la web solo registra pagos.

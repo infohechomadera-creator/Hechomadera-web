@@ -29,3 +29,6 @@ Solo para Alberto. Los 4 clientes son ficticios y los pagos, simulados a mano.
 
 ## Después
 Pedirle a Claude que borre los 4 clientes ficticios (con copia previa).
+
+## Si pregunta por las medidas
+En la demo se ven después del anticipo. Ya está decidido medir **antes** de diseñar, para que el diseño no cambie después; entra cuando pase la demo.

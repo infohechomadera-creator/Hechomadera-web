@@ -351,3 +351,22 @@
 - Los avisos de confirmación (`window.confirm`) de pagos, "No aprobó" y aceptación se respondieron "sí" desde la consola. La casilla de autorización de datos se marcó solo para estas personas ficticias.
 - Página para el socio y guion en `docs/demo-socio/`.
 - Hallazgo: la galería de la portada usa fotos al azar de `picsum.photos` (`app/page.tsx:256`), no trabajos reales.
+
+### 2026-12-10 — La toma de medidas va antes del diseño (pedido y aprobado por Alberto)
+**Motivo:** que el diseño salga con medidas reales y no haya que corregirlo después por medidas que el cliente omitió.
+
+| Tema | Decisión |
+| --- | --- |
+| Orden | Paga el diseño → toma de medidas → diseño → propuesta → anticipo → contrato → fabricación → saldo → entrega |
+| Plazos | Visita en máximo 3 días hábiles tras el pago; propuesta en máximo 48 horas después de medir |
+| Costo de la visita | Incluido en el precio del diseño |
+| Quién mide | El arquitecto supervisor de cada ciudad |
+| El cliente no se deja medir | No se diseña y el diseño no se devuelve |
+| Saldo | Se habilita cuando Control de calidad queda terminada en Operflow, antes del despacho. Valor final de la propuesta menos lo pagado |
+| Cambiar el valor tras el anticipo | Solo gerencia, como excepción |
+| Proyectos en curso | Los que ya tienen propuesta o anticipo terminan con el orden viejo |
+
+- Contrato v0.4 (sin cambios de formato). Operflow: hito O11, rama `o11-medidas-antes`. Web: rama `medidas-antes-de-diseno`.
+- La web pide la dirección antes de cobrar el diseño (obligatoria, también para registrarlo a mano). El enlace de pago nunca la muestra. Autorización de datos `2026-12-10-v1`.
+- Reemplaza lo dicho antes sobre el saldo (valor con medidas aceptado, devolución menos la visita), que queda solo para el orden viejo.
+- **Nada está en producción**: Alberto da el paso en los dos proyectos el mismo día, después de la demo al socio.
