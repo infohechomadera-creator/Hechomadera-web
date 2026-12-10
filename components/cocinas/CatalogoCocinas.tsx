@@ -77,7 +77,7 @@ export function CatalogoCocinas({ desde, ciudades }: { desde: DesdePorCiudad; ci
 
       <p className="mt-6 text-xs text-ink-muted">
         {DISENOS_COCINA.length} diseños × {FORMAS_COCINA.length} formas. Imágenes de referencia y precios de ejemplo:
-        el valor final depende de las medidas confirmadas en {ciudad}.
+        el valor final depende de las medidas que tomamos en tu casa, en {ciudad}.
       </p>
     </div>
   );

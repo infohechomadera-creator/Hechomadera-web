@@ -9,7 +9,7 @@ export default function TerminosPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
       <h1 className="font-display text-3xl font-semibold text-ink">Términos y condiciones de uso del sitio</h1>
-      <p className="mt-2 text-sm text-ink-muted">Última actualización: 30 de noviembre de 2026.</p>
+      <p className="mt-2 text-sm text-ink-muted">Última actualización: 10 de diciembre de 2026.</p>
 
       <div className="mt-8 space-y-6">
 
@@ -43,8 +43,13 @@ export default function TerminosPage() {
               final sale de la propuesta de diseño.
             </li>
             <li>
-              <strong className="text-ink">Diseño:</strong> tiene un valor fijo por producto que se paga antes de diseñar. Te enviamos
-              la propuesta en máximo 48 horas después del pago. Si apruebas la propuesta, ese valor se descuenta del anticipo.
+              <strong className="text-ink">Diseño:</strong> tiene un valor fijo por producto que se paga antes de diseñar e
+              incluye la visita para medir tu espacio. Si apruebas la propuesta, ese valor se descuenta del anticipo.
+            </li>
+            <li>
+              <strong className="text-ink">Medición:</strong> vamos a medir tu espacio en máximo 3 días hábiles después del pago, y te
+              enviamos la propuesta en máximo 48 horas después de medir. Sin esas medidas no podemos diseñar: si no permites la visita,
+              no hacemos el diseño y su valor no se devuelve.
             </li>
             <li>
               <strong className="text-ink">El diseño no es reembolsable.</strong> Si no apruebas la propuesta, recibes el render, es
@@ -52,12 +57,11 @@ export default function TerminosPage() {
             </li>
             <li>
               <strong className="text-ink">Anticipo:</strong> al aprobar la propuesta pagas el 35% del valor final menos el diseño ya
-              pagado. Con el anticipo empieza la producción.
+              pagado. El valor final ya sale con las medidas que tomamos. Con el anticipo empieza la producción.
             </li>
             <li>
-              <strong className="text-ink">Medición y saldo:</strong> después del anticipo confirmamos las medidas en tu espacio y el
-              valor final puede ajustarse. El saldo es el valor final ajustado menos el diseño y el anticipo. Si no aceptas el valor
-              ajustado, te devolvemos el anticipo menos el costo de la visita de medición; el diseño no se devuelve.
+              <strong className="text-ink">Saldo:</strong> es el valor final menos el diseño y el anticipo. Lo pagas cuando tu proyecto pasa
+              el control de calidad, antes de la entrega.
             </li>
           </ul>
         </section>

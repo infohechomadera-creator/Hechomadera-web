@@ -14,7 +14,7 @@ export default function PrivacidadPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
       <h1 className="font-display text-3xl font-semibold text-ink">Política de privacidad</h1>
-      <p className="mt-2 text-sm text-ink-muted">Última actualización: 30 de noviembre de 2026.</p>
+      <p className="mt-2 text-sm text-ink-muted">Última actualización: 10 de diciembre de 2026.</p>
 
       <div className="mt-8 space-y-6">
         <section>
@@ -29,7 +29,7 @@ export default function PrivacidadPage() {
         <section>
           <h2 className={h2}>2. Datos que podemos tratar</h2>
           <ul className={ul}>
-            <li>Datos de identificación y contacto (nombre, teléfono, correo, ciudad).</li>
+            <li>Datos de identificación y contacto (nombre, teléfono, correo, ciudad y la dirección donde medimos e instalamos).</li>
             <li>
               Lo que nos cuentas para diseñar tu proyecto: forma, medidas, acabados, electrodomésticos y las fotos de tu espacio que
               subes en el configurador.

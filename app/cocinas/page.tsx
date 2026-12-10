@@ -45,7 +45,7 @@ export default async function CocinasPage() {
         <h1 className="font-display text-3xl font-semibold text-ink md:text-4xl">Cocinas a medida</h1>
         <p className="mt-3 text-sm text-ink-muted">
           Elige una forma y un diseño base. Te mostramos un precio de referencia para tu ciudad; con tus medidas
-          calculamos un rango y, al pagar el diseño, recibes tu propuesta en máximo 48 horas.
+          calculamos un rango. Al pagar el diseño vamos a medir tu espacio y te enviamos la propuesta.
         </p>
       </div>
 
@@ -58,9 +58,9 @@ export default async function CocinasPage() {
           ["1. Configura", "Forma, diseño, colores, herrajes y medidas aproximadas. Ves tu rango de precio al instante."],
           [
             "2. Paga el diseño",
-            `${new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(valorDiseno)}, que se descuenta de tu cocina. Propuesta en máximo 48 horas.`,
+            `${new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(valorDiseno)}, que se descuenta de tu cocina. Medimos en máximo 3 días hábiles y 48 horas después recibes la propuesta.`,
           ],
-          ["3. Aprueba y producimos", "Con el anticipo del 35% (menos el diseño) empezamos a fabricar e instalamos."],
+          ["3. Aprueba y producimos", "Con el anticipo del 35% (menos el diseño) empezamos a fabricar. Pagas el saldo cuando está lista y la instalamos."],
         ].map(([t, d]) => (
           <div key={t}>
             <h2 className="font-display text-lg font-semibold text-ink">{t}</h2>

@@ -9,12 +9,12 @@ const steps = [
   {
     number: "01",
     title: "Cuéntanos tu visión",
-    body: "Online, sin visita previa. Solo dinos qué tienes en mente y el espacio que quieres transformar.",
+    body: "En línea, desde donde estés. Dinos qué tienes en mente y qué espacio quieres transformar.",
   },
   {
     number: "02",
-    title: "Diseñamos juntos",
-    body: "Renders e inteligencia artificial antes de fabricar. Ves el resultado antes de que exista.",
+    title: "Medimos y diseñamos",
+    body: "Vamos a medir tu espacio y te mostramos el diseño en renders. Ves el resultado antes de que exista.",
   },
   {
     number: "03",
@@ -223,7 +223,7 @@ export default function HomePage() {
               <p className="mt-3 flex-1 text-sm leading-relaxed text-paper/70">
                 Cotización sin costo. Diseño y renders antes de fabricar.
                 Abono inicial del {siteConfig.business.depositPercentDefault}% al confirmar —
-                saldo al finalizar.{" "}
+                saldo antes de la entrega.{" "}
                 <span className="text-paper/90">{siteConfig.business.projectShippingNote}</span>
               </p>
               <div className="mt-8">
@@ -362,7 +362,7 @@ export default function HomePage() {
               Tu proyecto empieza con una conversación.
             </h2>
             <p className="mt-6 text-base leading-relaxed text-paper/70">
-              Sin compromiso. Sin visita previa.
+              Sin compromiso.
               Solo cuéntanos qué tienes en mente.
             </p>
             <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
