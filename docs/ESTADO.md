@@ -15,7 +15,7 @@
 - Supabase de la web con migraciones hasta `20261209000100_mensaje_g_asesor`.
 
 ## Siguiente paso exacto
-1. **Medidas antes de diseñar (aprobado 10-dic):** construido y probado en las ramas `medidas-antes-de-diseno` (web) y `o11-medidas-antes` (Operflow), **sin publicar**. Falta que Alberto vea los textos, haga la demo al socio y dé el paso a producción de los dos el mismo día. Pasos en `docs/hitos/hito-9-medidas-antes.md`.
+1. **Medidas antes de diseñar (aprobado 10-dic):** construido y probado en las ramas `medidas-antes-de-diseno` (web) y `o11-medidas-antes` (Operflow), **sin publicar**. Textos aprobados por Alberto el 10-dic. Falta que haga la demo al socio y dé el paso a producción de los dos el mismo día. Pasos en `docs/hitos/hito-9-medidas-antes.md`.
 2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios (con copia y sí de Alberto).
 3. Rediseño estético: en pausa hasta que Alberto lo pida.
 4. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta. Después: apagar `ENABLE_PAYMENT_TEST_PAGE` y decidir `COBRO_TOPE_COP=sin_tope`.

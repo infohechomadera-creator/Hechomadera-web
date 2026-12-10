@@ -369,4 +369,5 @@
 - Contrato v0.4 (sin cambios de formato). Operflow: hito O11, rama `o11-medidas-antes`. Web: rama `medidas-antes-de-diseno`.
 - La web pide la dirección antes de cobrar el diseño (obligatoria, también para registrarlo a mano). El enlace de pago nunca la muestra. Autorización de datos `2026-12-10-v1`.
 - Reemplaza lo dicho antes sobre el saldo (valor con medidas aceptado, devolución menos la visita), que queda solo para el orden viejo.
+- Textos nuevos aprobados por Alberto el 2026-12-10. Pendiente de consultar con un abogado: no devolver el diseño a quien no se deja medir (derecho de retracto).
 - **Nada está en producción**: Alberto da el paso en los dos proyectos el mismo día, después de la demo al socio.
