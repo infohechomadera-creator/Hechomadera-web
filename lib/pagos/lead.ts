@@ -2,6 +2,7 @@
  * Cobro de un lead por su enlace secreto (`leads.pago_token`). Solo servidor (llave secreta).
  * Devuelve lo mínimo para mostrar al cliente: producto, ciudad y el siguiente cobro. Nada personal.
  */
+import { ERROR_DIRECCION, limpiarDireccion } from "@/lib/direccion";
 import { clienteSistema } from "@/lib/supabase/servidor";
 import { obtenerPrecios } from "@/lib/precios/fuente";
 import { CIUDADES_ACTIVAS, type CiudadActiva, type Producto } from "@/lib/precios/tipos";
@@ -36,7 +37,7 @@ export type ProyectoCliente = {
   noAprobo: boolean;
 };
 
-export type CobroLead = { leadId: string; producto: Producto; ciudad: string; cobro: SiguienteCobro; esPrueba: boolean; proyecto: ProyectoCliente | null };
+export type CobroLead = { leadId: string; producto: Producto; ciudad: string; cobro: SiguienteCobro; esPrueba: boolean; proyecto: ProyectoCliente | null; clienteId: string | null; tieneDireccion: boolean };
 
 type Fila = {
   id: string;
@@ -46,6 +47,7 @@ type Fila = {
   estado: string;
   valor_final: number | null;
   valor_final_medido: number | null;
+  saldo_habilitado_at: string | null;
   operflow_estado: string | null;
   operflow_url_propuesta: string | null;
   operflow_propuesta_vence_en: string | null;
@@ -56,7 +58,8 @@ type Fila = {
   operflow_ajuste_estado: string | null;
   operflow_ajuste_vence_en: string | null;
   es_prueba: boolean;
-  clientes: { datos_borrados_at: string | null } | null;
+  cliente_id: string | null;
+  clientes: { datos_borrados_at: string | null; direccion?: string | null } | null;
   pagos: { tipo: string; monto: number; cuenta: boolean; estado: string; resuelto_at: string | null; monto_devuelto: number }[];
 };
 
@@ -65,7 +68,7 @@ export async function leerCobroLead(token: string, { porId = false } = {}): Prom
   if (porId ? !/^[0-9a-f-]{36}$/.test(token) : !TOKEN.test(token)) return null;
   const { data } = await clienteSistema()
     .from("leads")
-    .select("id, producto, ciudad, pago_estado, estado, valor_final, valor_final_medido, operflow_estado, operflow_url_propuesta, operflow_propuesta_vence_en, operflow_url_render, operflow_render_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, clientes(datos_borrados_at), pagos(tipo, monto, cuenta, estado, resuelto_at, monto_devuelto)")
+    .select("id, producto, ciudad, pago_estado, estado, valor_final, valor_final_medido, saldo_habilitado_at, operflow_estado, operflow_url_propuesta, operflow_propuesta_vence_en, operflow_url_render, operflow_render_vence_en, operflow_url_ajuste, operflow_valor_ajustado, operflow_ajuste_estado, operflow_ajuste_vence_en, es_prueba, cliente_id, clientes(datos_borrados_at, direccion), pagos(tipo, monto, cuenta, estado, resuelto_at, monto_devuelto)")
     .eq(porId ? "id" : "pago_token", token)
     .maybeSingle<Fila>();
   if (!data || !CIUDADES_ACTIVAS.includes(data.ciudad as CiudadActiva)) return null;
@@ -77,6 +80,7 @@ export async function leerCobroLead(token: string, { porId = false } = {}): Prom
       estado: data.estado,
       valor_final: data.valor_final == null ? null : Number(data.valor_final),
       valor_final_medido: data.valor_final_medido == null ? null : Number(data.valor_final_medido),
+      saldo_habilitado: Boolean(data.saldo_habilitado_at),
       operflow_estado: data.operflow_estado,
       datos_borrados: Boolean(data.clientes?.datos_borrados_at),
       pago_en_revision: (data.pagos ?? []).some((p) => (p.estado === "devuelto" || p.estado === "revisar") && !p.resuelto_at),
@@ -85,7 +89,16 @@ export async function leerCobroLead(token: string, { porId = false } = {}): Prom
     tablas[data.ciudad as CiudadActiva],
     sumarPagado(data.pagos ?? []),
   );
-  return { leadId: data.id, producto: data.producto, ciudad: data.ciudad, cobro, esPrueba: data.es_prueba === true, proyecto: proyectoCliente(data) };
+  return {
+    leadId: data.id,
+    producto: data.producto,
+    ciudad: data.ciudad,
+    cobro,
+    esPrueba: data.es_prueba === true,
+    proyecto: proyectoCliente(data),
+    clienteId: data.cliente_id ?? null,
+    tieneDireccion: Boolean(data.clientes?.direccion),
+  };
 }
 
 /** Código del enlace de pago de un lead recién creado (para el botón del configurador). */
@@ -112,10 +125,13 @@ export async function tokenDeOrden(ordenId: string | undefined): Promise<string 
   }
 }
 
-export type ResultadoCobro ={ ok: true; url: string } | { ok: false; status: number; error: string };
+export type ResultadoCobro = { ok: true; url: string } | { ok: false; status: number; error: string };
 
-/** Crea (o reusa) la orden del siguiente cobro y devuelve el enlace de Mercado Pago. */
-export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
+/**
+ * Crea (o reusa) la orden del siguiente cobro y devuelve el enlace de Mercado Pago.
+ * El diseño no se cobra sin la dirección donde el equipo va a medir (2026-12-10).
+ */
+export async function iniciarCobroLead(token: string, direccion?: unknown): Promise<ResultadoCobro> {
   const info = await leerCobroLead(token);
   if (!info) return { ok: false, status: 404, error: "Este enlace de pago no existe." };
   if (!info.cobro.ok) return { ok: false, status: 409, error: "No hay un pago pendiente en este enlace." };
@@ -123,6 +139,14 @@ export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
   const items = [{ title: tituloCobro(tipo, info.producto), quantity: 1, unit_price: monto, currency_id: "COP" as const }];
   // El tope se revisa también antes de reusar un cobro abierto (pudo crearse antes del tope).
   if (!cobroPermitido(items).ok) return { ok: false, status: 403, error: "Cobro bloqueado: supera el tope de prueba." };
+
+  if (tipo === "diseno" && (direccion !== undefined || !info.tieneDireccion)) {
+    const limpia = limpiarDireccion(direccion);
+    if (!limpia) return { ok: false, status: 400, error: ERROR_DIRECCION };
+    if (!(await guardarDireccion(info.clienteId, limpia))) {
+      return { ok: false, status: 500, error: "No pudimos guardar la dirección. Intenta de nuevo." };
+    }
+  }
 
   const abierta = await buscarOrdenAbierta(info.leadId, tipo, monto);
   if (abierta) return { ok: true, url: abierta.url };
@@ -138,6 +162,17 @@ export async function iniciarCobroLead(token: string): Promise<ResultadoCobro> {
   }
   await ponerPreferencia(id, pref.preferenciaId, pref.url);
   return { ok: true, url: pref.url };
+}
+
+async function guardarDireccion(clienteId: string | null, direccion: string): Promise<boolean> {
+  if (!clienteId) return false;
+  const { data, error } = await clienteSistema()
+    .from("clientes")
+    .update({ direccion })
+    .eq("id", clienteId)
+    .is("datos_borrados_at", null)
+    .select("id");
+  return !error && Boolean(data?.length);
 }
 
 const vigente = (iso: string | null) => !iso || new Date(iso).getTime() > Date.now();

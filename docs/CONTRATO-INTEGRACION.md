@@ -1,7 +1,15 @@
-# Contrato de integración: Web Hechomadera ↔ Operflow (v0.3 · 2026-12-02)
+# Contrato de integración: Web Hechomadera ↔ Operflow (v0.4 · 2026-12-10)
 
 > **Dónde va:** el original vive en el repositorio de **Operflow** (`docs/CONTRATO-INTEGRACION.md`). La web guarda una copia de solo lectura en `docs/CONTRATO-INTEGRACION.md`. Si cambia, se cambia primero en Operflow y se copia a la web.
 > **Estado:** mensajes A y C construidos en el hito O3 (2026-11-24), más la consulta de ciudades. D construido en el hito O5 (2026-11-26). B y E en O6 (2026-11-26); eventos de medidas, render y cancelación en O7 (2026-11-27). **F (valor corregido a mano desde la web) en O9b (2026-12-01). G (asesor asignado) en O10b (2026-12-02); falta la parte de la web.**
+
+> **Orden nuevo (v0.4, aprobado por Alberto el 2026-12-10).** El equipo mide en la casa del cliente **antes** de diseñar: pago del diseño → Toma de medidas → Diseño → Propuesta → anticipo → Contrato → producción → saldo → entrega.
+> - No cambia el formato de ningún mensaje. Cambian el momento en que se mide y cuándo se cobra el saldo.
+> - **Plazos:** 3 días hábiles para ir a medir, desde el pago del diseño; 48 horas para la propuesta, desde que se midió.
+> - **Propuesta:** su `valor_final` ya sale con medidas reales. En estos proyectos Operflow **no** manda `valor_ajustado`, `valor_aceptado` ni `cancelado_tras_medicion`.
+> - **Saldo:** valor final vigente menos lo pagado. La web lo habilita cuando llega `etapa_cambiada` con `datos.etapa_clave = "calidad"` y `estado = "terminada"`.
+> - **Excepción:** gerencia puede cambiar el valor después del anticipo, solo desde la web (mensaje F, tipo `medido`).
+> - **Proyectos con el orden viejo:** los que ya tenían propuesta o anticipo al aplicar O11 siguen como antes (medidas después del anticipo; `valor_aceptado` habilita el saldo). Lo que dice este contrato sobre ese flujo queda solo para ellos.
 
 ## 1. Reparto de responsabilidades
 
@@ -49,11 +57,11 @@
 **Construido en O3 (2026-11-24).** Reglas de los campos:
 - `id_externo`: obligatorio; letras, números y `_ . : -` (máximo 120).
 - `ciudad` (decidido por Alberto 2026-11-24): **obligatoria** y debe ser una ciudad activa del negocio (sin importar tildes ni mayúsculas). La web debe ofrecer solo esas: las consulta con `GET {OPERFLOW_URL}/api/v1/ciudades` → `{ "ciudades": ["Barranquilla", "Santa Marta"] }`. Otra ciudad o ninguna = `400`.
-- `cliente.nombre` y `cliente.telefono` obligatorios (celular colombiano; se aceptan espacios y `+57`). `email` y `direccion` opcionales; solo los ve gerencia o el jefe de la ciudad (igual que `rango_precio` y `asesor_email`).
+- `cliente.nombre` y `cliente.telefono` obligatorios (celular colombiano; se aceptan espacios y `+57`). `email` y `direccion` opcionales; solo los ve gerencia o el jefe de la ciudad (igual que `rango_precio` y `asesor_email`). Desde v0.4 la web **envía `direccion`** (la pide antes de pagar el diseño) y quien va a medir ve el celular y la dirección mientras falte medir.
 - `configuracion`: la ve todo el que trabaja en el proyecto (también carpintero e instalador). **No debe llevar datos de contacto** (teléfonos, direcciones) ni en `notas_cliente`.
 - `asesor_email`: si es el correo de un asesor del equipo, el proyecto queda a su nombre (lo ve en Operflow).
 - `archivos`: máximo 20, solo enlaces `https`. Operflow guarda el enlace y, justo después de responder, copia cada foto a la etapa Diseño (desde O4). Solo copia enlaces de las páginas que el negocio permitió en *Equipo → Conexión con tu web* (la página exacta o una subpágina suya). Si la página no está permitida, el proyecto entra igual y la foto queda "no copiada". Los enlaces deben durar al menos 7 días (si falla, se reintenta al reenviar el proyecto o cuando gerencia toca "Copiar otra vez").
-- `pago_diseno`: obligatorio (`valor` entero > 0 en pesos, sin centavos; `moneda` COP; `referencia`). El plazo de 48 h cuenta desde `fecha` (o desde la llegada, si no viene).
+- `pago_diseno`: obligatorio (`valor` entero > 0 en pesos, sin centavos; `moneda` COP; `referencia`). Desde `fecha` (o desde la llegada, si no viene) cuentan los 3 días hábiles para ir a medir; las 48 h de la propuesta cuentan desde la medición (v0.4).
 - **Fechas** (aquí y en pagos): ISO 8601 **con zona horaria** (`2026-11-17T18:00:00-05:00` o `...Z`) y de los últimos 30 días. Otra cosa = `400`.
 - El proyecto llega con las 15 etapas y **Diseño sin responsable**: lo asigna gerencia o el jefe de la ciudad (decidido 2026-11-24). Gerencia y el jefe reciben un aviso dentro de la app (en O3 no llega al celular).
 
@@ -108,7 +116,7 @@ Si tras medir el cliente no acepta el valor ajustado, Operflow cierra el proyect
 ### C. Web → Operflow: "pago registrado"
 Se envía cuando Mercado Pago confirma un pago posterior al diseño:
 - **Anticipo:** cuando el cliente aprueba la propuesta (35% del valor final menos el diseño ya pagado). Con esto empieza la producción.
-- **Saldo:** se calcula con el valor final recalculado después de confirmar medidas (no hay tolerancia: el precio depende de las medidas finales).
+- **Saldo:** valor final vigente menos todo lo pagado. Se cobra cuando Control de calidad queda terminada (v0.4). En los proyectos con el orden viejo, con el valor recalculado después de confirmar medidas.
 `POST {OPERFLOW_URL}/api/v1/proyectos/{id_externo}/pagos`
 
 ```json
@@ -185,7 +193,7 @@ Si el cliente no aprueba el diseño, no se le devuelve el pago. **El diseño es 
    - Si el cliente todavía no aceptó la propuesta, Operflow la reemplaza por una igual con el valor nuevo, ya lista. La web recibe otra vez `propuesta_lista` con el valor, el anticipo y un enlace nuevo (el anterior se apaga).
    - Si el cliente ya la aceptó, solo cambia su valor. No se manda `propuesta_lista`.
    - Si Operflow todavía no armó ninguna propuesta, responde `409`: gerencia la arma primero en Operflow.
-2. `medido` (solo con el anticipo pagado): queda como **valor con medidas ya aceptado** (autorizado por gerencia en la web). Si había un ajuste esperando al cliente, se apaga. La etapa Medidas se termina y la producción sigue (eso sí llega como `etapa_cambiada`). Operflow **no** manda `valor_ajustado` ni `valor_aceptado` por este cambio: la web ya cobra el saldo con su propio valor. Un segundo `medido` corrige ese mismo valor.
+2. `medido` (solo con el anticipo pagado): queda como **valor con medidas ya aceptado** (autorizado por gerencia en la web). Si había un ajuste esperando al cliente, se apaga. La etapa Medidas se termina y la producción sigue (eso sí llega como `etapa_cambiada`). Operflow **no** manda `valor_ajustado` ni `valor_aceptado` por este cambio: la web ya cobra el saldo con su propio valor. Un segundo `medido` corrige ese mismo valor. **Desde v0.4**, en los proyectos que se miden antes de diseñar, `medido` es solo la excepción de gerencia: cambia el valor final, pero no da la medición por hecha ni mueve etapas.
 3. No hace falta aprobación de gerencia en Operflow: basta con que venga de la web. Gerencia de Operflow recibe un aviso en la app y ve cada cambio con su motivo.
 
 **Respuestas:**

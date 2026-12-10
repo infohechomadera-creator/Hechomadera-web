@@ -17,6 +17,7 @@ import { vencerCobrosAbiertos } from "@/lib/pagos/preferencia";
 import { topeCobroCOP } from "@/lib/pagos/tope";
 import { avisarClienteOperflow, avisarGerenciaOperflow, avisarPagoLead, type AvisoCliente } from "@/lib/email-notifications";
 import { avisoPermitido } from "@/lib/integracion/avisos-cliente";
+import { ERROR_DIRECCION, limpiarDireccion } from "@/lib/direccion";
 import { dentroDelLimite } from "@/lib/limite";
 import { ESTADOS_A_MANO, UUID, esEstadoAMano, validarNota, validarProximoContacto } from "@/lib/leads";
 
@@ -89,6 +90,27 @@ export async function asignarAsesor(leadId: string, asesorId: string | null): Pr
   return actualizar(leadId, { asesor_id: asesorId }, { soloGerencia: true });
 }
 
+/** Gerencia o el asesor del lead (RLS): dirección donde el equipo va a medir. */
+export async function ponerDireccion(leadId: string, direccion: string): Promise<Resultado> {
+  if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
+  const limpia = limpiarDireccion(direccion);
+  if (!limpia) return { ok: false, error: ERROR_DIRECCION };
+  const s = await conSesion();
+  if (!s) return SESION_VENCIDA;
+  const { data: lead } = await s.supabase.from("leads").select("cliente_id").eq("id", leadId).maybeSingle<{ cliente_id: string }>();
+  if (!lead) return NO_ENCONTRADO;
+  const { data, error } = await s.supabase
+    .from("clientes")
+    .update({ direccion: limpia })
+    .eq("id", lead.cliente_id)
+    .is("datos_borrados_at", null)
+    .select("id");
+  if (error) return errorBase(error);
+  if (!data?.length) return NO_ENCONTRADO;
+  refrescar(leadId);
+  return { ok: true };
+}
+
 // ── Pagos, Operflow y borrado (W5) ─────────────────────────────────────────
 // Lo que toca dinero o borra datos pasa por funciones de la base que solo ejecuta el servidor
 // (llave secreta). Antes se revisa el rol y que la persona vea el lead (RLS); la base vuelve
@@ -101,7 +123,7 @@ const MOTIVO_BASE: Record<string, string> = {
   no_existe: "No encontramos ese lead.",
   no_conservable: "Ese pago no se puede conservar: no es el pago que el lead espera, es de prueba o el lead está cerrado. Devuélvelo.",
   excede: "Ese pago es mayor que lo que falta. Devuelve la diferencia en Mercado Pago; cuando Mercado Pago lo avise, podrás conservar el resto.",
-  saldo_cero: "Con ese valor medido no queda saldo: el cliente ya pagó eso o más. Si hay que devolver, hazlo en Mercado Pago.",
+  saldo_cero: "Con ese valor no queda saldo: el cliente ya pagó eso o más. Si hay que devolver, hazlo en Mercado Pago.",
   anticipo_cero: "Con ese valor final el anticipo (35% menos el diseño) no da nada que cobrar. Revisa el valor.",
 };
 
@@ -128,6 +150,10 @@ export async function marcarPagoManual(leadId: string, nota: string, montoVisto:
   if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
   const info = await leerCobroLead(leadId, { porId: true });
   if (!info?.cobro.ok) return { ok: false, error: "Este lead no tiene un pago pendiente." };
+  // Con el pago del diseño el proyecto pasa a Operflow: sin dirección, el equipo no sabe dónde medir.
+  if (info.cobro.tipo === "diseno" && !info.tieneDireccion) {
+    return { ok: false, error: "Primero guarda la dirección donde vamos a medir (más arriba en esta ficha)." };
+  }
   // Cobros en pausa (W7): solo se registran pagos de leads de ensayo, para no marcar como pagado a un cliente real.
   if (!cobrosLeadsActivos() && !info.esPrueba) {
     return { ok: false, error: "Los cobros están en pausa: por ahora solo se registran pagos de leads de ensayo." };
@@ -158,7 +184,7 @@ export async function marcarPagoManual(leadId: string, nota: string, montoVisto:
 
 /**
  * Solo gerencia (decisión de Alberto 2026-11-30): valor final de la propuesta (o, ya pagado el anticipo,
- * el valor con medidas confirmadas), con motivo. Si el proyecto ya está en Operflow, la base deja el
+ * la corrección excepcional del valor), con motivo. Si el proyecto ya está en Operflow, la base deja el
  * mensaje F para avisarle (contrato v0.2) y se envía de una vez.
  */
 export async function ponerValorFinal(leadId: string, valor: number, medido: boolean, motivo: string): Promise<Resultado> {
@@ -179,6 +205,18 @@ export async function ponerValorFinal(leadId: string, valor: number, medido: boo
     await enviarPendientes({ leadId });
     refrescar(leadId);
   }
+  return r.ok ? { ok: true } : r;
+}
+
+/** Solo gerencia: habilita a mano el cobro del saldo (normalmente lo habilita Operflow al terminar calidad). */
+export async function habilitarSaldo(leadId: string): Promise<Resultado> {
+  if (typeof leadId !== "string" || !UUID.test(leadId)) return NO_ENCONTRADO;
+  const s = await conSesion();
+  if (!s) return SESION_VENCIDA;
+  if (s.rol !== "gerencia") return { ok: false, error: "Solo gerencia habilita el saldo." };
+  if (!(await leadVisible(s, leadId))) return NO_ENCONTRADO;
+  const r = await llamarBase("habilitar_saldo", { p_lead: leadId, p_autor: s.uid });
+  if (r.ok) refrescar(leadId);
   return r.ok ? { ok: true } : r;
 }
 

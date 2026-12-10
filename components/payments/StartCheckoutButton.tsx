@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { track } from "@/lib/analytics";
+import { ERROR_DIRECCION, limpiarDireccion } from "@/lib/direccion";
 
 /**
  * El navegador nunca manda el precio (W5): solo dice qué se paga y el servidor calcula el valor.
@@ -17,6 +18,9 @@ type Props = {
   productId?: string;
   pagoToken?: string;
   prueba?: boolean;
+  /** Solo para el pago del diseño: dirección donde se va a medir. */
+  direccion?: string;
+  direccionObligatoria?: boolean;
 };
 
 export function StartCheckoutButton({
@@ -26,11 +30,18 @@ export function StartCheckoutButton({
   productId,
   pagoToken,
   prueba,
+  direccion,
+  direccionObligatoria,
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function onClick() {
+    // El servidor lo vuelve a revisar; aquí solo se evita el viaje.
+    if ((direccionObligatoria || direccion?.trim()) && !limpiarDireccion(direccion)) {
+      setError(ERROR_DIRECCION);
+      return;
+    }
     setLoading(true);
     setError(null);
     track("checkout_start", { product: title, price: unitPrice });
@@ -38,7 +49,7 @@ export function StartCheckoutButton({
       const res = await fetch(pagoToken ? "/api/pagos/lead" : "/api/payments/mercadopago/preference", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pagoToken ? { token: pagoToken } : prueba ? { prueba: true } : { producto: productId }),
+        body: JSON.stringify(pagoToken ? { token: pagoToken, ...(direccion?.trim() ? { direccion } : {}) } : prueba ? { prueba: true } : { producto: productId }),
       });
       const data = (await res.json()) as { redirect_url?: string; error?: string; hint?: string; details?: unknown };
 

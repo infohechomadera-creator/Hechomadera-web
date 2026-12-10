@@ -15,6 +15,7 @@ const base: LeadParaCobro = {
   estado: "contactado",
   valor_final: null,
   valor_final_medido: null,
+  saldo_habilitado: false,
   operflow_estado: null,
   datos_borrados: false,
 };
@@ -39,17 +40,20 @@ describe("siguiente cobro", () => {
     expect(montoAnticipo(1_234_567, 35, 0)).toBe(432_098); // redondeo al peso
   });
 
-  it("saldo = valor medido − (diseño + anticipo), sin tolerancia", () => {
+  it("saldo = valor final − (diseño + anticipo); espera a que pase calidad", () => {
     const pagado = { diseno: 300000, anticipo: 6_700_000, saldo: 0 };
-    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000 }, tabla, pagado)).toEqual({ ok: false, motivo: "espera_medidas" });
-    const r = siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000, valor_final_medido: 21_000_000 }, tabla, pagado);
+    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000 }, tabla, pagado)).toEqual({ ok: false, motivo: "espera_entrega" });
+    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000, saldo_habilitado: true }, tabla, pagado)).toEqual({ ok: true, tipo: "saldo", monto: 13_000_000 });
+    // Sin habilitar no se cobra aunque gerencia haya corregido el valor.
+    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000, valor_final_medido: 21_000_000 }, tabla, pagado)).toEqual({ ok: false, motivo: "espera_entrega" });
+    const r = siguienteCobro({ ...base, pago_estado: "anticipo", valor_final: 20_000_000, valor_final_medido: 21_000_000, saldo_habilitado: true }, tabla, pagado);
     expect(r).toEqual({ ok: true, tipo: "saldo", monto: 14_000_000 });
     expect(montoSaldo(21_000_000, pagado)).toBe(14_000_000);
   });
 
   it("si el valor medido no deja saldo, no se cobra", () => {
     const pagado = { diseno: 300000, anticipo: 6_700_000, saldo: 0 };
-    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final_medido: 7_000_000 }, tabla, pagado)).toEqual({ ok: false, motivo: "sin_monto" });
+    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final_medido: 7_000_000, saldo_habilitado: true }, tabla, pagado)).toEqual({ ok: false, motivo: "sin_monto" });
   });
 
   it("pagado todo, no aprobó, datos borrados o cancelado: no hay cobro", () => {
@@ -145,14 +149,14 @@ describe("abonos netos (igual que monto_esperado en la base)", () => {
     // Anticipo con un abono ya conservado: 35% de 30.000.000 − 300.000 − 6.700.000 = 3.500.000
     expect(siguienteCobro({ ...base, pago_estado: "diseno", valor_final: 30_000_000 }, tabla, pagado)).toEqual({ ok: true, tipo: "anticipo", monto: 3_500_000 });
     // Saldo después de una devolución parcial del anticipo: 21.000.000 − 300.000 − 5.700.000
-    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final_medido: 21_000_000 }, tabla, { diseno: 300000, anticipo: 5_700_000, saldo: 0 })).toEqual({ ok: true, tipo: "saldo", monto: 15_000_000 });
+    expect(siguienteCobro({ ...base, pago_estado: "anticipo", valor_final_medido: 21_000_000, saldo_habilitado: true }, tabla, { diseno: 300000, anticipo: 5_700_000, saldo: 0 })).toEqual({ ok: true, tipo: "saldo", monto: 15_000_000 });
   });
 });
 
 describe("saldo recobrable tras una devolución", () => {
   it("con el saldo pagado pero plata faltante, se cobra solo lo que falta", () => {
     const pagado = { diseno: 300000, anticipo: 6_700_000, saldo: 12_000_000 }; // se devolvieron 2.000.000 del saldo
-    expect(siguienteCobro({ ...base, pago_estado: "saldo", valor_final_medido: 21_000_000 }, tabla, pagado)).toEqual({ ok: true, tipo: "saldo", monto: 2_000_000 });
-    expect(siguienteCobro({ ...base, pago_estado: "saldo", valor_final_medido: 21_000_000 }, tabla, { ...pagado, saldo: 14_000_000 })).toEqual({ ok: false, motivo: "pagado_todo" });
+    expect(siguienteCobro({ ...base, pago_estado: "saldo", valor_final_medido: 21_000_000, saldo_habilitado: true }, tabla, pagado)).toEqual({ ok: true, tipo: "saldo", monto: 2_000_000 });
+    expect(siguienteCobro({ ...base, pago_estado: "saldo", valor_final_medido: 21_000_000, saldo_habilitado: true }, tabla, { ...pagado, saldo: 14_000_000 })).toEqual({ ok: false, motivo: "pagado_todo" });
   });
 });

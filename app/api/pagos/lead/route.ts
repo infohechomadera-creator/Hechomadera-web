@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const LIMITE_POR_HORA = 20;
 
 /**
- * POST /api/pagos/lead   { token }
+ * POST /api/pagos/lead   { token, direccion? }
  * Inicia el siguiente cobro del lead (diseño, anticipo o saldo). El valor lo calcula el
  * servidor; el navegador solo manda el código del enlace.
  */
@@ -20,9 +20,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Demasiados intentos. Espera un rato e intenta de nuevo." }, { status: 429 });
   }
   let token = "";
+  let direccion: unknown;
   try {
-    const body = (await request.json()) as { token?: unknown };
+    const body = (await request.json()) as { token?: unknown; direccion?: unknown };
     token = typeof body.token === "string" ? body.token : "";
+    direccion = body.direccion;
   } catch {
     // cuerpo inválido: se trata como enlace inexistente
   }
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
   if (!(await puedeCobrarAqui(rolActual))) {
     return NextResponse.json({ error: "En la vista previa solo gerencia puede probar pagos." }, { status: 403 });
   }
-  const r = await iniciarCobroLead(token);
+  const r = await iniciarCobroLead(token, direccion);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true, redirect_url: r.url }, { headers: { "Cache-Control": "no-store" } });
 }
