@@ -291,10 +291,10 @@ describe("medidas antes de diseñar (contrato v0.4, 2026-12-10)", () => {
     });
   });
 
-  it("antes del anticipo, o con el proyecto cancelado, calidad no habilita nada", async () => {
+  it("antes del anticipo (avisa a gerencia), o con el proyecto cancelado, calidad no habilita nada", async () => {
     await como(db, sistema, async (tx) => {
       await conProyecto(tx, 66);
-      expect(await calidad(tx)).toMatchObject({ cliente: null });
+      expect(await calidad(tx)).toMatchObject({ alertas: ["revisar_aviso"], cliente: null });
       expect(await lead(tx, "saldo_habilitado_at")).toEqual({ saldo_habilitado_at: null });
     });
     await como(db, sistema, async (tx) => {
@@ -322,6 +322,18 @@ describe("medidas antes de diseñar (contrato v0.4, 2026-12-10)", () => {
       await aviso(tx, "valor_ajustado", { ajuste_id: "aj-9", url_ajuste: "https://operflow.test/a/9", valor_final: 22_000_000 }, { estado: "por_responder" });
       expect(await calidad(tx)).toMatchObject({ alertas: ["revisar_aviso"], cliente: null });
       expect(await saldo(tx)).toBeNull();
+    });
+  });
+
+  it("orden viejo: si gerencia pone el valor a mano, deja de esperar al cliente y el saldo se puede cobrar", async () => {
+    await como(db, sistema, async (tx) => {
+      await conAnticipo(tx, 77);
+      await aviso(tx, "valor_ajustado", { ajuste_id: "aj-10", url_ajuste: "https://operflow.test/a/10", valor_final: 22_000_000 }, { estado: "por_responder" });
+      await tx.query("select public.poner_valor_final($1, 21500000, true, $2, 'acordado por teléfono')", [IDS.leadA, IDS.gerencia]);
+      expect(await lead(tx, "operflow_ajuste_estado, operflow_url_ajuste")).toEqual({ operflow_ajuste_estado: "aceptado", operflow_url_ajuste: null });
+      expect(await saldo(tx)).toBeNull();
+      expect(await calidad(tx)).toMatchObject({ alertas: [], cliente: "saldo_listo" });
+      expect(Number(await saldo(tx))).toBe(14_500_000);
     });
   });
 

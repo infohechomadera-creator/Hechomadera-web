@@ -107,12 +107,13 @@ declare
   v_falta bigint;
 begin
   select * into v_lead from public.leads where id = p_lead for update;
-  if not found or v_lead.saldo_habilitado_at is not null or v_lead.pago_estado <> 'anticipo'
+  if not found or v_lead.saldo_habilitado_at is not null or v_lead.pago_estado = 'saldo'
      or v_lead.estado = 'no_aprobo' or coalesce(v_lead.operflow_estado, '') in ('cancelado', 'no_aprobado', 'entregado') then
     return null;
   end if;
-  -- Orden viejo: si el cliente aún no responde el valor con medidas, el saldo espera.
-  if v_lead.operflow_ajuste_estado = 'por_responder' then
+  -- La web todavía no tiene el anticipo completo (por ejemplo, se anotó solo en Operflow), o en el orden
+  -- viejo el cliente no ha respondido el valor con medidas: el saldo espera y gerencia lo revisa.
+  if v_lead.pago_estado <> 'anticipo' or v_lead.operflow_ajuste_estado = 'por_responder' then
     return 'revisar_aviso';
   end if;
   update public.leads set saldo_habilitado_at = now() where id = p_lead;
@@ -411,7 +412,12 @@ begin
     if (v_lead.pago_estado = 'anticipo' and v_falta <= 0) or (v_lead.pago_estado = 'saldo' and v_falta < 0) then
       return jsonb_build_object('ok', false, 'motivo', 'saldo_cero');
     end if;
-    update public.leads set valor_final_medido = p_valor where id = p_lead;
+    -- Gerencia decide el valor: si había uno esperando al cliente, deja de esperar (Operflow hace lo mismo con F).
+    update public.leads
+    set valor_final_medido = p_valor,
+        operflow_url_ajuste = null,
+        operflow_ajuste_estado = case when operflow_ajuste_estado = 'por_responder' then 'aceptado' else operflow_ajuste_estado end
+    where id = p_lead;
   else
     if v_lead.pago_estado <> 'diseno' or v_lead.estado not in ('diseno_pagado', 'propuesta_enviada') then
       return jsonb_build_object('ok', false, 'motivo', 'estado');
