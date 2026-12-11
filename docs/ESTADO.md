@@ -16,7 +16,7 @@
 
 ## Siguiente paso exacto
 1. **Medidas antes de diseñar:** publicado el 10-dic en la web y Operflow, con ensayo completo hasta el saldo. Detalle en `docs/DECISIONES.md`.
-2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios y el del ensayo, `b577cec4` (con copia y sí de Alberto).
+2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios (con copia y sí de Alberto).
 3. Rediseño estético: en pausa hasta que Alberto lo pida.
 4. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta. Después: apagar `ENABLE_PAYMENT_TEST_PAGE` y decidir `COBRO_TOPE_COP=sin_tope`.
 

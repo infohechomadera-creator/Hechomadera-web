@@ -7,7 +7,6 @@ Solo para Alberto. Los 4 clientes son ficticios y los pagos, simulados a mano.
 - Ten a mano una foto cualquiera de una cocina vacía: la subes al "medir" la de Laura.
 - **No pulses "Pagar" en Mercado Pago** durante la demo: usa "Registrar a mano".
 - **No bajes hasta la galería "El trabajo habla"** de la portada: son fotos de relleno.
-- También verás a "Ensayo Medidas (ficticio)": es el cliente con el que se probó todo. No lo abras.
 - En la lista de leads aparece también tu ficha real (Alberto, con tu celular).
 
 ## La idea en tres frases
