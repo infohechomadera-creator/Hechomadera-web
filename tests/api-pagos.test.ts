@@ -191,6 +191,22 @@ describe("avisos de Operflow (mensaje B)", () => {
     expect((await r.json()).campos).toEqual(["evento", "id_externo", "datos.valor_final"]);
   });
 
+  it("v0.4: un evento firmado que la web no conoce responde 200, se anota y avisa a gerencia (sin tocar la base de avisos)", async () => {
+    const correos = await import("@/lib/email-notifications");
+    vi.mocked(correos.avisarGerenciaOperflow).mockClear();
+    const r = await enviar({ evento: "garantia_abierta", id_externo: `lead_${LEAD}`, datos: {} }, "");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, conocido: false });
+    expect(llamadas.rpc).toHaveLength(0);
+    expect(llamadas.inserts.find((i) => i.tabla === "actividades")).toMatchObject({
+      fila: { lead_id: LEAD, tipo: "operflow", detalle: "Operflow mandó un aviso que la web todavía no conoce: garantia_abierta" },
+    });
+    expect(correos.avisarGerenciaOperflow).toHaveBeenCalledWith({ alertas: ["evento_desconocido"], leadId: LEAD });
+    // Un nombre de evento raro (mayúsculas, espacios, muy largo) sigue siendo 400.
+    expect((await enviar({ evento: "Otro Evento", id_externo: `lead_${LEAD}` }, "")).status).toBe(400);
+    expect((await enviar({ evento: "a".repeat(41), id_externo: `lead_${LEAD}` }, "")).status).toBe(400);
+  });
+
   it("W8: los repetidos se reconocen por aviso_id aunque cambie otro dato", async () => {
     const base = { evento: "etapa_cambiada", id_externo: `lead_${LEAD}`, aviso_id: "av-123", etapa: "Contrato", estado: "en_curso" };
     await enviar({ ...base, fecha: "2026-11-30T10:00:00Z" }, "");

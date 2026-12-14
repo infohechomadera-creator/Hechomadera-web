@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 const ID_EXTERNO = /^lead_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const MAX_CUERPO = 20_000;
+const EVENTO_NUEVO = /^[a-z][a-z0-9_]{0,39}$/;
 
 const texto = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
 
@@ -56,6 +57,20 @@ export async function POST(request: Request) {
   // Fecha válida y no del futuro (con 5 minutos de margen); si no, la de llegada.
   const fechaAviso =
     fecha && !Number.isNaN(fecha.getTime()) && fecha.getTime() <= Date.now() + 300_000 ? fecha.toISOString() : new Date().toISOString();
+  // Contrato v0.4: un evento firmado que la web no conoce se responde 200 y se anota (con 400, Operflow
+  // lo daría por fallido). Solo se acepta un nombre de evento corto y limpio.
+  if (lead && typeof aviso.evento === "string" && EVENTO_NUEVO.test(aviso.evento) && !EVENTOS_B.includes(evento)) {
+    const { error: sinLead } = await clienteSistema()
+      .from("actividades")
+      .insert({ lead_id: lead, autor_id: null, tipo: "operflow", detalle: `Operflow mandó un aviso que la web todavía no conoce: ${aviso.evento}` });
+    if (sinLead) {
+      return sinLead.code === "23503"
+        ? responder(404, { error: "No existe ese proyecto en la web" }, `lead ${lead.slice(0, 8)}`)
+        : responder(500, { error: "No se pudo registrar" }, "error de base");
+    }
+    after(() => avisarGerenciaOperflow({ alertas: ["evento_desconocido"], leadId: lead }).catch(() => undefined));
+    return responder(200, { ok: true, conocido: false }, `evento desconocido ${aviso.evento} lead ${lead.slice(0, 8)}`);
+  }
   const campos = [...(EVENTOS_B.includes(evento) ? [] : ["evento"]), ...(lead ? [] : ["id_externo"]), ...malos.map((c) => `datos.${c}`)];
   if (campos.length) return responder(400, { error: "Datos inválidos", campos }, campos.join(","));
 
