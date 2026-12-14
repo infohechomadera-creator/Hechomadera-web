@@ -387,5 +387,5 @@
 | Fechas de A y C | Siempre en ISO con zona (`...Z`), con `fechaConZona` |
 | Ya estaba (W8) | Eventos nuevos, `valor_aceptado`, 410 sin reintentos, `aviso_id`, fotos de 8 días, copia del contrato v0.4 idéntica a la de Operflow |
 - Sin cambios en Supabase ni en Vercel. Revertir: no fusionar el PR, o revertir sus commits.
-- Servicio externo: GitHub (push de la rama `contrato-v04-web` y PR a `main`, sin fusionar). Revertir: cerrar el PR y borrar la rama remota (con el sí de Alberto).
+- Servicio externo: GitHub. Web: rama `contrato-v04-web` y PR 8 a `main`. Operflow (solo docs, hechos con `gh api` sin tocar su carpeta): rama `docs-pendientes-web-v04` y PR 21 a `main`. Nada fusionado. Revertir: cerrar los PR y borrar las ramas remotas (con el sí de Alberto).
 - Riesgo que queda: Operflow rechaza (400) fechas de pago de más de 30 días. Un A o C que se reenvíe un mes después del pago fallaría; gerencia lo vería como "Operflow rechazó los datos".
