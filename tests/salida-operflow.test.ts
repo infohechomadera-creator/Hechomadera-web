@@ -54,9 +54,12 @@ vi.mock("@/lib/supabase/servidor", () => ({
   }),
 }));
 vi.mock("@/lib/integracion/operflow", () => ({ registrarEvento: async () => undefined }));
+const avisarGerenciaOperflow = vi.hoisted(() => vi.fn(async (_a: { alertas: string[]; leadId: string }) => undefined));
+vi.mock("@/lib/email-notifications", () => ({ avisarGerenciaOperflow }));
 
 const LEAD = "20000000-0000-4000-a000-00000000000a";
 let llamadas: string[] = [];
+let cuerpos: Record<string, unknown>[] = [];
 const vidaFotos = { seg: 0 };
 let responder: (() => Response) | null = null;
 let alResponder: (() => void) | null = null;
@@ -68,12 +71,15 @@ beforeEach(() => {
   tablas.actividades = [];
   tablas.mensajes_operflow = [{ id: 1, lead_id: LEAD, mensaje: "A", pago_id: null, estado: "pendiente", intentos: 0, proximo_intento_at: "2000-01-01", leads: { es_prueba: true } }];
   llamadas = [];
+  cuerpos = [];
+  avisarGerenciaOperflow.mockClear();
   alResponder = null;
   responder = null;
   vi.stubEnv("OPERFLOW_URL", "https://operflow.test");
   vi.stubEnv("OPERFLOW_API_KEY", "clave");
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     llamadas.push(url);
+    cuerpos.push(init?.body ? JSON.parse(String(init.body)) : {});
     await new Promise((r) => setTimeout(r, 5));
     alResponder?.();
     return responder?.() ?? new Response(JSON.stringify({ proyecto_id: "p-1" }), { status: 201 });
@@ -175,6 +181,8 @@ describe("W8 · contrato O7 en la bandeja", () => {
     await enviarPendientes({ leadId: LEAD });
     expect(tablas.mensajes_operflow[0]).toMatchObject({ estado: "cancelado", ultimo_error: YA_NO_EXISTE, respuesta_http: 410 });
     expect(tablas.actividades.at(-1)).toMatchObject({ detalle: YA_NO_EXISTE });
+    // v0.4: también se avisa a gerencia por correo.
+    expect(avisarGerenciaOperflow).toHaveBeenCalledWith({ alertas: ["ya_no_existe"], leadId: LEAD });
     // El botón "Reenviar" no lo revive (solo reintenta los fallidos).
     await enviarPendientes({ leadId: LEAD, forzar: true });
     expect(llamadas).toHaveLength(1);
@@ -334,5 +342,26 @@ describe("W8 · arreglos del validador en la bandeja", () => {
     await enviarPendientes();
     const dias = (Date.parse(String(tablas.leads[0].operflow_render_vence_en)) - Date.now()) / 86_400_000;
     expect(Math.round(dias)).toBe(90);
+  });
+});
+
+describe("contrato v0.4 · fechas con zona horaria", () => {
+  const fila = (id: number, lead: string, mensaje: string, estado = "pendiente") => ({
+    id, lead_id: lead, mensaje, pago_id: mensaje === "C" ? 2 : null, estado, intentos: 0, respuesta_http: null, proximo_intento_at: "2000-01-01", leads: { es_prueba: true },
+  });
+
+  it("el C manda la fecha del pago en ISO con zona (Z), aunque la base la dé con +00:00", async () => {
+    tablas.mensajes_operflow = [fila(1, LEAD, "A", "enviado"), fila(2, LEAD, "C")];
+    tablas.pagos = [{ id: 2, tipo: "anticipo", monto: 5, mp_pago_id: 7, orden_id: "o", pagado_at: "2026-12-10 15:30:00+00" }];
+    const { enviarPendientes } = await import("@/lib/integracion/salida");
+    await enviarPendientes();
+    expect(cuerpos[0]).toMatchObject({ tipo: "anticipo", referencia: "mp_7", fecha: "2026-12-10T15:30:00.000Z" });
+  });
+
+  it("fechaConZona: siempre termina en Z; si la fecha no se entiende, usa la de ahora", async () => {
+    const { fechaConZona } = await import("@/lib/integracion/salida");
+    expect(fechaConZona("2026-12-10T10:30:00-05:00")).toBe("2026-12-10T15:30:00.000Z");
+    expect(fechaConZona("no es fecha")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(fechaConZona(null)).toMatch(/Z$/);
   });
 });
