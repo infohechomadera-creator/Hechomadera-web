@@ -7,6 +7,9 @@
  *   base   = metros × precio por metro del diseño  +  metros de isla × precio de isla
  *   total  = base × (1 + recargo color) × (1 + recargo herrajes)
  *   rango  = total ± incertidumbre, redondeado hacia afuera
+ *
+ * OJO: Operflow usa esta misma fórmula para el valor sugerido (contrato v0.4, mensaje D). Si cambia,
+ * hay que avisar a Operflow antes de publicar. La prueba "fórmula compartida con Operflow" lo vigila.
  */
 import type { EntradaRango, Forma, MedidasAprox, Rango, TablaPrecios } from "./tipos";
 

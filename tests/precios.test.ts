@@ -154,3 +154,45 @@ describe("validar tabla de precios", () => {
     expect(validarTablaPrecios(null)).toEqual(["La tabla de precios está vacía"]);
   });
 });
+
+/**
+ * Contrato v0.4, mensaje D: Operflow calcula el valor sugerido con ESTA MISMA fórmula
+ * (metros × precio del diseño + metros de isla × precio de isla) × (1 + color) × (1 + herrajes).
+ * Si esta prueba falla porque cambiaste la fórmula a propósito: hay que avisar a Operflow ANTES de
+ * publicar (y actualizar el contrato en su repositorio), o los dos sistemas darán valores distintos.
+ */
+describe("fórmula compartida con Operflow (avisar si cambia)", () => {
+  const colorId = Object.keys(baq.colores)[0];
+  const herrajeId = Object.keys(baq.herrajes)[0];
+  const tabla: TablaPrecios = {
+    ...baq,
+    metro_lineal: { ...baq.metro_lineal, D1: 1_000_000 },
+    isla_metro_lineal: 2_000_000,
+    colores: { ...baq.colores, [colorId]: { ...baq.colores[colorId], recargo_pct: 10 } },
+    herrajes: { ...baq.herrajes, [herrajeId]: { ...baq.herrajes[herrajeId], recargo_pct: 20 } },
+  };
+
+  it("isla de 3 m de pared + 1,5 m de isla, D1, color +10 %, herrajes +20 %", () => {
+    const r = calcularRango(tabla, {
+      forma: "isla",
+      diseno: "D1",
+      color: colorId,
+      herrajes: herrajeId,
+      medidas_mm: { pared_a: 3000, isla: 1500 },
+    } as Parameters<typeof calcularRango>[1]);
+    // (3 × 1.000.000 + 1,5 × 2.000.000) × 1,10 × 1,20 = 7.920.000
+    expect(r.estimado).toBe(7_920_000);
+  });
+
+  it("en L suma las dos paredes", () => {
+    const r = calcularRango(tabla, {
+      forma: "L",
+      diseno: "D1",
+      color: colorId,
+      herrajes: herrajeId,
+      medidas_mm: { pared_a: 2000, pared_b: 1000 },
+    } as Parameters<typeof calcularRango>[1]);
+    // 3 m × 1.000.000 × 1,10 × 1,20 = 3.960.000
+    expect(r.estimado).toBe(3_960_000);
+  });
+});
