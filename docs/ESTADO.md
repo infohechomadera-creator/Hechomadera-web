@@ -1,8 +1,9 @@
 # Estado de Hechomadera-web
-> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-12-10 (medidas antes de diseñar, publicado).
+> Página única para retomar. Máximo ~50 líneas. Última actualización: 2026-12-14 (contrato v0.4 completo, en PR).
 
 ## Dónde vamos
-- **W8 en producción** (hechomadera.com, PR #3 `94e4059` y PR #4 `e097528`). Cumple el contrato v0.3 de Operflow (hasta el mensaje G).
+- **W8 en producción** (hechomadera.com, PR #3 `94e4059` y PR #4 `e097528`) y medidas antes de diseñar (PR #7). Cumple el contrato v0.4 de Operflow, salvo lo de W10.
+- **W10 (2026-12-14, rama `contrato-v04-web`, PR a `main` sin fusionar):** evento desconocido = 200, correo a gerencia con 410, consulta de `/api/v1/ciudades`, prueba que vigila la fórmula del precio y fechas con zona. Diario: `docs/hitos/hito-10-contrato-v04.md`.
 - Trabajo en **una sola sesión orquestadora** para la web y Operflow (decisión de Alberto, 2026-12-01). La fuente del contrato es la de Operflow.
 - **Operflow conectado con producción:** dirección `https://hechomadera.com`, clave `opf_b84c…` y secreto de avisos solo en Production. La vista previa ya no está conectada.
 - Probado en la vista previa con `521787A3`: A, C, B y F sin errores.
@@ -15,7 +16,8 @@
 - Supabase de la web con migraciones hasta `20261210000100_medidas_antes`.
 
 ## Siguiente paso exacto
-1. **Medidas antes de diseñar:** publicado el 10-dic en la web y Operflow, con ensayo completo hasta el saldo. Detalle en `docs/DECISIONES.md`.
+1. **W10:** Alberto revisa y fusiona el PR de `contrato-v04-web` (sin SQL). Después, abrir `/admin/precios` y ver que no salga aviso de ciudades.
+   - Medidas antes de diseñar: publicado el 10-dic, con ensayo completo hasta el saldo.
 2. **Demo al socio:** página y guion en `docs/demo-socio/`. Después, borrar los 4 clientes ficticios (con copia y sí de Alberto).
 3. Rediseño estético: en pausa hasta que Alberto lo pida.
 4. Cuando Mercado Pago quede habilitado: repetir el pago de $1.000 en `/pago/prueba` y luego el ejercicio con tarjeta. Después: apagar `ENABLE_PAYMENT_TEST_PAGE` y decidir `COBRO_TOPE_COP=sin_tope`.
@@ -29,6 +31,6 @@
 - Legal sin abogado (riesgo aceptado). La aplicación de Mercado Pago "WooCommerce-…" se borra solo con el sí de Alberto.
 
 ## Antes de empezar una sesión
-- Leer solo este archivo (o `/retomar`). Rama de trabajo `medidas-antes-de-diseno`. Nunca leer `.env` ni `.env.local`.
-- Operflow: carpeta `/Users/albertocotesd/Desktop/Operflow`, rama `o11-medidas-antes`, solo se habla con él por el contrato.
+- Leer solo este archivo (o `/retomar`). Rama de trabajo `contrato-v04-web` (hasta que se fusione). Nunca leer `.env` ni `.env.local`.
+- Operflow: carpeta `/Users/albertocotesd/Desktop/Operflow` (leer su `main` con `git show origin/main:<ruta>`), solo se habla con él por el contrato.
 - En las páginas de llaves (Mercado Pago, Vercel), revisar solo con capturas, sin leer el texto.
