@@ -163,7 +163,7 @@ describe("validar tabla de precios", () => {
  */
 describe("fórmula compartida con Operflow (avisar si cambia)", () => {
   const colorId = Object.keys(baq.colores)[0];
-  const herrajeId = Object.keys(baq.herrajes)[0];
+  const herrajeId = Object.keys(baq.herrajes)[0] as keyof typeof baq.herrajes;
   const tabla: TablaPrecios = {
     ...baq,
     metro_lineal: { ...baq.metro_lineal, D1: 1_000_000 },
