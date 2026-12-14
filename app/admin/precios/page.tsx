@@ -5,6 +5,7 @@ import { elegirTablas } from "@/lib/precios/fuente";
 import { hoyEnColombia } from "@/lib/precios/fechas";
 import { clienteUsuario } from "@/lib/supabase/servidor";
 import { CIUDADES_ACTIVAS } from "@/lib/precios/tipos";
+import { ciudadesOfrecidas } from "@/lib/integracion/ciudades";
 
 export const metadata: Metadata = {
   title: "Admin · Precios",
@@ -23,7 +24,7 @@ type FilaHistorial = {
 export default async function AdminPreciosPage() {
   // El middleware ya exige gerencia; la lectura respeta RLS.
   const supabase = await clienteUsuario();
-  const [{ data: vigentes }, { data: historial }] = await Promise.all([
+  const [{ data: vigentes }, { data: historial }, operflow] = await Promise.all([
     supabase.from("precios_vigentes").select("ciudad, datos"),
     supabase
       .from("precios")
@@ -31,6 +32,7 @@ export default async function AdminPreciosPage() {
       .order("creado_at", { ascending: false })
       .limit(15)
       .returns<FilaHistorial[]>(),
+    ciudadesOfrecidas(),
   ]);
   const { tablas, origen } = elegirTablas(vigentes ?? []);
   const fecha = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Bogota" });
@@ -49,6 +51,20 @@ export default async function AdminPreciosPage() {
         <p className="mt-6 border border-neutral-200 bg-paper-dim p-3 text-xs text-ink">
           Alguna ciudad está mostrando los precios de ejemplo porque no tiene versión guardada en la base. Al guardar se
           crea su primera versión.
+        </p>
+      )}
+
+      {operflow.faltanEnOperflow.length > 0 && (
+        <p className="mt-6 border border-red-200 bg-red-50 p-3 text-xs text-ink">
+          Operflow no tiene activa{operflow.faltanEnOperflow.length > 1 ? "s" : ""} {operflow.faltanEnOperflow.join(" y ")}.
+          {operflow.ciudades.length < CIUDADES_ACTIVAS.length
+            ? " El configurador no la ofrece hasta que se active en Operflow."
+            : " Los proyectos de esa ciudad no llegarían a Operflow: actívala allá."}
+        </p>
+      )}
+      {!operflow.consultado && (
+        <p className="mt-6 border border-neutral-200 bg-paper-dim p-3 text-xs text-ink-muted">
+          No se pudo consultar a Operflow qué ciudades tiene activas. El configurador ofrece las de la web.
         </p>
       )}
 
