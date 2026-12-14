@@ -421,7 +421,11 @@ const MOTIVO_OPERFLOW: Record<string, string> = {
   devolucion_pendiente: "Operflow canceló el proyecto. Los cobros quedaron bloqueados. Gerencia hace la devolución que corresponda en Mercado Pago.",
   reactivado: "Operflow reactivó el proyecto. Se reabrieron los cobros. Revisar si había una devolución en curso.",
   revisar_aviso: "Llegó un aviso de Operflow que no encaja con el estado del lead. Revisar el historial.",
-  autorizacion_vieja: "El cliente no aprobó y había aceptado una autorización anterior que prometía borrar sus datos. Borrarlos (aquí y en Operflow) o pedirle permiso para conservarlos.",
+  ya_no_existe:
+    "Operflow respondió que este proyecto ya no existe: se eliminó a pedido del cliente (Ley 1581). La web dejó de enviarle mensajes. Borrar también los datos del lead aquí si el cliente lo pidió.",
+  evento_desconocido:
+    "Operflow mandó un aviso de un tipo que la web todavía no conoce. Quedó anotado en el historial del lead; revisar si el contrato cambió.",
+  autorizacion_vieja:"El cliente no aprobó y había aceptado una autorización anterior que prometía borrar sus datos. Borrarlos (aquí y en Operflow) o pedirle permiso para conservarlos.",
 };
 
 const cajaCorreo = (contenido: string) => `

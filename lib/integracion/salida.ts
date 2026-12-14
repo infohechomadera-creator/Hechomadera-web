@@ -14,6 +14,7 @@
 import { clienteSistema } from "@/lib/supabase/servidor";
 import { CUBETA_FOTOS } from "@/lib/configurador/guardar";
 import { registrarEvento } from "@/lib/integracion/operflow";
+import { avisarGerenciaOperflow } from "@/lib/email-notifications";
 import type { ConfiguracionGuardada } from "@/lib/leads";
 
 export const SIN_CONEXION = "Operflow aún no está conectado (faltan OPERFLOW_URL u OPERFLOW_API_KEY).";
@@ -97,6 +98,15 @@ export function enlaceRender(v: unknown): string | null {
 export const referenciaPago =(p: { mp_pago_id: number | null; orden_id: string }) =>
   p.mp_pago_id ? `mp_${p.mp_pago_id}` : `manual_${p.orden_id}`;
 
+/**
+ * Contrato v0.4: las fechas van en ISO 8601 con zona horaria (`...Z`). La base ya guarda con zona,
+ * pero aquí se asegura el formato exacto. Una fecha ilegible se reemplaza por la de ahora.
+ */
+export function fechaConZona(v: string | null | undefined): string {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toISOString() : new Date().toISOString();
+}
+
 export const YA_NO_EXISTE = "Operflow ya no tiene este proyecto: se borró a pedido del cliente (410). No se reintenta.";
 
 /** Qué hacer con la respuesta de Operflow (contrato O3/O6). */
@@ -177,7 +187,7 @@ async function armar(m: Mensaje): Promise<{ ruta: string; cuerpo: unknown } | nu
     if (!p) return null;
     return {
       ruta: `/api/v1/proyectos/${ide}/pagos`,
-      cuerpo: { tipo: p.tipo, valor: Number(p.monto), moneda: "COP", referencia: referenciaPago(p), fecha: p.pagado_at ?? p.creado_at },
+      cuerpo: { tipo: p.tipo, valor: Number(p.monto), moneda: "COP", referencia: referenciaPago(p), fecha: fechaConZona(p.pagado_at ?? p.creado_at) },
     };
   }
   const { data: lead } = await db
@@ -210,7 +220,7 @@ async function armar(m: Mensaje): Promise<{ ruta: string; cuerpo: unknown } | nu
     cuerpo: cuerpoA(
       { ...lead, asesor: asesor ?? null },
       fotos,
-      pago ? { valor: Number(pago.monto), referencia: referenciaPago(pago), fecha: pago.pagado_at ?? pago.creado_at } : null,
+      pago ? { valor: Number(pago.monto), referencia: referenciaPago(pago), fecha: fechaConZona(pago.pagado_at ?? pago.creado_at) } : null,
     ),
   };
 }
@@ -383,6 +393,8 @@ export async function enviarPendientes({ leadId, forzar = false, limite = 20 }: 
         .eq("lead_id", m.lead_id)
         .in("estado", ["pendiente", "fallido"]);
       await db.from("actividades").insert({ lead_id: m.lead_id, autor_id: null, tipo: "operflow", detalle: YA_NO_EXISTE });
+      // Contrato v0.4: con 410 se avisa a gerencia (debe borrar también los datos del lead en la web).
+      await avisarGerenciaOperflow({ alertas: ["ya_no_existe"], leadId: m.lead_id }).catch(() => undefined);
     } else if (d.estado === "fallido") {
       resultado.fallidos++;
     } else {

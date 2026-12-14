@@ -369,6 +369,23 @@
 - Contrato v0.4 (sin cambios de formato). Operflow: hito O11, rama `o11-medidas-antes`. Web: rama `medidas-antes-de-diseno`.
 - La web pide la dirección antes de cobrar el diseño (obligatoria, también para registrarlo a mano). El enlace de pago nunca la muestra. Autorización de datos `2026-12-10-v1`.
 - Reemplaza lo dicho antes sobre el saldo (valor con medidas aceptado, devolución menos la visita), que queda solo para el orden viejo.
-- **Publicación antes de la demo (Alberto, 2026-12-10).** SQL `20261210000100_medidas_antes.sql` aplicado en el Supabase de la web (SQL Editor, huella comprobada). Copia: `respaldos/2026-12-10-antes-medidas-antes.md`. Revertir: notas al inicio del SQL. Faltan las dos fusiones y el SQL de Operflow.
+- **Publicación antes de la demo (Alberto, 2026-12-10).** SQL `20261210000100_medidas_antes.sql` aplicado en el Supabase de la web (SQL Editor, huella comprobada). Copia: `respaldos/2026-12-10-antes-medidas-antes.md`. Revertir: notas al inicio del SQL. Alberto fusionó la web (PR 7, `5900d7f`) y Operflow (PR 4); SQL `hito-O11-medidas-antes.sql` aplicado en el Supabase `operflow` (huella comprobada; copia en `respaldos/2026-12-10-antes-hito-O11.md` de Operflow).
+- **Ensayo en producción (2026-12-10):** cliente "Ensayo Medidas (ficticio)", lead `b577cec4…`, proyecto Operflow `205e2500…`. Lead creado por SQL; diseño, anticipo y saldo registrados a mano, sin dinero. Todo correcto: no deja registrar el diseño sin dirección; el plazo arranca con la visita; al guardar medidas (4,00 + 2,60 m) empieza Diseño; la propuesta salió con esas medidas ($14.256.000); el saldo ($9.266.400) se habilitó solo al pasar calidad. Revertir: borrarlo con copia previa y sí de Alberto.
+- **2026-12-11 (con el sí de Alberto): cliente del ensayo borrado.** Web (SQL): lead `b577cec4…`, su cliente, 3 órdenes y 3 pagos a mano, 3 mensajes a Operflow, 16 avisos y 26 actividades. Operflow: carpetas del proyecto `205e2500…` en Storage (`archivos` y `modelos`, 6 archivos de muestra) y el proyecto por SQL (en cascada) con 4 notificaciones; sin lápida. Copias previas: `respaldos/2026-12-10-cliente-ensayo-antes-de-borrar.json` y `Operflow/respaldos/2026-12-10-proyecto-ensayo-antes-de-borrar.json`. No se puede deshacer; para reconstruir, usar esas copias.
 - Textos nuevos aprobados por Alberto el 2026-12-10. Pendiente de consultar con un abogado: no devolver el diseño a quien no se deja medir (derecho de retracto).
-- **Nada está en producción**: Alberto da el paso en los dos proyectos el mismo día, después de la demo al socio.
+- (Reemplazado: publicado el 2026-12-10.) Alberto daba el paso en los dos proyectos el mismo día, después de la demo al socio.
+
+### 2026-12-14 — La web completa su parte del contrato v0.4 (pedido de la sesión orquestadora)
+**Motivo:** Operflow listaba como pendientes de la web cosas del contrato (O3 a O7). Revisado el código: casi todo ya estaba desde W8. Se construyó solo lo que faltaba. Rama `contrato-v04-web`; diario en `docs/hitos/hito-10-contrato-v04.md`.
+
+| Tema | Decisión |
+| --- | --- |
+| Evento que la web no conoce | Si viene firmado y con un lead válido, responde **200**, lo anota en el historial del lead y avisa a gerencia por correo. Antes respondía 400 y Operflow lo daba por fallido |
+| Respuesta 410 | Además de cancelar los mensajes y anotarlo, **avisa a gerencia por correo** |
+| Ciudades | La web consulta `GET {OPERFLOW_URL}/api/v1/ciudades` (guardado 10 min) y el configurador ofrece solo las que también tiene Operflow. Si Operflow no responde o no hay ninguna en común, ofrece las de la web. `/admin/precios` avisa qué ciudad falta en Operflow |
+| Fórmula del precio | Prueba fija "fórmula compartida con Operflow" en `tests/precios.test.ts`: si alguien cambia la fórmula, falla y recuerda avisar a Operflow antes de publicar |
+| Fechas de A y C | Siempre en ISO con zona (`...Z`), con `fechaConZona` |
+| Ya estaba (W8) | Eventos nuevos, `valor_aceptado`, 410 sin reintentos, `aviso_id`, fotos de 8 días, copia del contrato v0.4 idéntica a la de Operflow |
+- Sin cambios en Supabase ni en Vercel. Revertir: no fusionar el PR, o revertir sus commits.
+- Servicio externo: GitHub. Web: rama `contrato-v04-web` y PR 8 a `main`. Operflow (solo docs, hechos con `gh api` sin tocar su carpeta): rama `docs-pendientes-web-v04` y PR 21 a `main`. Nada fusionado. Revertir: cerrar los PR y borrar las ramas remotas (con el sí de Alberto).
+- Riesgo que queda: Operflow rechaza (400) fechas de pago de más de 30 días. Un A o C que se reenvíe un mes después del pago fallaría; gerencia lo vería como "Operflow rechazó los datos".
